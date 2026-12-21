@@ -90,18 +90,18 @@ export function Scanner({c,Panel}){
     <div aria-live="polite"><code>{code}</code>
     {matches.length>1?<p role="alert">Код совпадает у нескольких товаров (ID {matches.join(', ')}). Проверьте привязки.</p>:
      !hit?<><p>Код не найден в кабинете и последнем снимке.</p>
-      <label>Привязать к товару<select value="" onChange={e=>{
+      {c.editItems&&<><label>Привязать к товару<select value="" onChange={e=>{
         const row=db.goods.find(x=>x.item===Number(e.target.value))
         if(row)c.open({type:'item',row,code})
       }}><option value="">Выберите товар</option>
       {db.goods.filter(x=>!x.service).map(x=><option key={x.item} value={x.item}>{x.name} · № {x.item}</option>)}</select></label>
-      <button className="link" onClick={()=>c.open({type:'item',code})}>Создать карточку с этим кодом</button></>:
+      <button className="link" onClick={()=>c.open({type:'item',code})}>Создать карточку с этим кодом</button></>}</>:
      <><h3>{hit.name} · № {id}</h3>
       <p>Цена кабинета <strong>{money(local?.price)}</strong> {cat?.prices[local?.price_type]}</p>
       <p>{seen?'Штрихкод есть в снимке ТОПАЗа':'Штрихкод не подтверждён снимком ТОПАЗа'}</p>
       {remote?.prices.map((p,i)=><p key={i}>ТОПАЗ · {cat.prices[p.type]} <strong>{money(p.price)}</strong></p>)}
       {cat&&<p>Снимок от {new Date(cat.captured).toLocaleString('ru-RU')}</p>}
-      <button className="link" onClick={()=>c.open({type:'item',row:hit})}>Изменить цену и штрихкоды</button>
+      {c.editItems&&<button className="link" onClick={()=>c.open({type:'item',row:hit})}>Изменить цену и штрихкоды</button>}
      </>}
     </div>}
   </div>

@@ -111,3 +111,47 @@ code{font:13px/1.5 monospace;padding:3px 6px;border-radius:5px;background:#ebf3e
 .scan-check h3{margin:12px 0;overflow-wrap:anywhere}
 .scan-check [aria-live]{margin-top:20px;padding:18px;border-radius:12px;background:#f3f8f6}
 @media(max-width:540px){.scan-check form{grid-template-columns:minmax(0,1fr)}}
+
+/* Сотрудники и роли */
+.account>span{min-width:0;overflow-wrap:anywhere}.avatar{flex:none}
+.own-password{margin:0 6px 12px}.station:disabled{opacity:1;cursor:default;background:none}
+.staff-tools,.rights-title,.staff-save,.staff-status,.staff-who,.staff-empty{display:flex;align-items:center;gap:12px}
+.staff-tools,.rights-title{justify-content:space-between;flex-wrap:wrap}
+.staff-status{color:var(--accent);font-size:14px}
+.staff-row,.role-row{display:grid;align-items:center;gap:18px;border-top:1px solid var(--line);padding:17px 23px;font-size:14px;overflow-wrap:anywhere}
+.staff-row{grid-template-columns:1.55fr 1fr minmax(112px,.6fr) 135px}
+.role-row{grid-template-columns:1fr 1.65fr auto}
+.staff-row>:nth-child(3){justify-self:start}
+.staff-row>:last-child,.role-row>:last-child{justify-self:end}
+.staff-who .avatar{width:38px;height:38px}
+.staff-panel small{margin-top:5px;line-height:1.4}
+.staff-row>small{margin:0}
+.staff-empty{padding:27px 23px;border-top:1px solid var(--line);font-size:14px;line-height:1.6}
+.staff-empty svg{width:26px;height:26px;color:var(--accent)}
+.staff-empty p,.role-row .staff-tools button:last-child{color:var(--muted)}
+.staff-dialog{width:670px}
+.staff-form{grid-template-columns:minmax(0,1fr);gap:15px}
+.staff-pair,.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.staff-form .note{margin-top:5px;line-height:1.45}
+.staff-form input[type=checkbox]{width:17px;height:17px;flex:none;accent-color:var(--accent);margin:0;cursor:pointer}
+.permissions fieldset{margin:0;border:1px solid var(--line);border-radius:11px;padding:8px 12px 10px;min-width:0}
+.permissions legend{font-size:14px;font-weight:620;padding:0 5px}
+.permissions label,.staff-enabled{display:flex;gap:9px;align-items:flex-start;line-height:1.4;padding:6px 0;cursor:pointer}
+.permissions label.nested{padding-left:12px;font-weight:430}
+.permissions em{display:block;color:var(--accent);font-style:normal;font-size:12px}
+.staff-save{justify-content:flex-end;position:sticky;bottom:-1px;background:white;padding:13px 0 4px;border-top:1px solid var(--line)}
+@media(max-width:770px){
+.staff-row,.role-row{padding:15px;grid-template-columns:1fr auto;gap:12px}
+.staff-row>:nth-child(2){justify-self:end;text-align:right}
+.role-row>:nth-child(2){grid-column:1/-1;grid-row:2}
+.staff-panel .panel-title{flex-wrap:wrap}
+}
+@media(max-width:580px){
+.staff-pair,.permissions{grid-template-columns:minmax(0,1fr)}
+.staff-row,.role-row{font-size:13px;gap:10px}
+.staff-row .outlined,.role-row .outlined{padding-inline:9px}
+.staff-dialog .inside{padding:16px}
+.staff-tools>.primary,.staff-panel .search{width:100%}
+.staff-empty{padding:18px 15px;align-items:flex-start}
+.staff-who .avatar{display:none}
+}

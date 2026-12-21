@@ -48,6 +48,19 @@ if(!Schema::hasTable('station_jobs'))Schema::create('station_jobs',function(Blue
  $t->string('created');$t->string('result')->nullable();
  $t->index(['worker','status','id']);$t->index(['kind','target']);
 });
+if(!Schema::hasTable('staff_roles')){
+ Schema::create('staff_roles',function(Blueprint $t){
+  $t->id();$t->string('name',80);$t->string('name_key')->unique();$t->text('rights');
+ });
+ foreach(App\Access::DEFAULTS as $name=>$rights){
+  DB::table('staff_roles')->insert(['name'=>$name,'name_key'=>mb_strtolower($name),'rights'=>json_encode($rights)]);
+ }
+}
+if(!Schema::hasTable('employees'))Schema::create('employees',function(Blueprint $t){
+ $t->id();$t->string('name',80);$t->string('login',128)->unique();$t->string('password_hash');
+ $t->foreignId('role_id')->constrained('staff_roles')->restrictOnDelete();
+ $t->boolean('active');$t->integer('version')->default(1);$t->text('extra');$t->text('denied');
+});
 if(isset($argv[1])){
  $data=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR);
  foreach($data as $s){

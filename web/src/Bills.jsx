@@ -52,13 +52,13 @@ export default function Bills({c,api,catalog,today,Panel,DataTable}){
    }catch(e){fail(e.message)}finally{await load();lock(false)}
  }
  return <div className="bills">
- {!draft?<Panel title="Приходы от поставщиков" action={<button className="primary" onClick={start}><Plus/>Накладная</button>}>
-   <p className="shop-info">{auto?'Новые накладные отправляются в ТОПАЗ автоматически. Подробности в настройках.':'Ручной режим для новых документов. Импортируйте XML только один раз.'}</p>
+ {!draft?<Panel title="Приходы от поставщиков" action={c.createBills&&<button className="primary" onClick={start}><Plus/>Накладная</button>}>
+   <p className="shop-info">{c.can('bills.create')&&!c.createBills?'Для оформления накладных при включённом обмене требуется право отправки в ТОПАЗ.':auto?'Новые накладные отправляются в ТОПАЗ автоматически. Подробности в настройках.':'Ручной режим для новых документов. Импортируйте XML только один раз.'}</p>
    {!rows?<p className="shop-info">{error?'Журнал недоступен':'Загрузка…'}</p>:!rows.length?<div className="empty">Накладных пока нет</div>:rows.map(r=>
     <details key={r.id}><summary>№ {r.number} от {r.date.split('-').reverse().join('.')} · {r.supplier} · {money(r.sum)} · {({queued:'В очереди',sending:'Передано',done:'Записано в ТОПАЗ',failed:'Ошибка · см. Настройки'})[r.delivery]||(r.exported?'XML выдан':'Готова к выгрузке')}</summary>
     <p className="shop-info">ТОПАЗ № {r.topaz} · Поставщик {r.partner} · Склад {r.storage} · Вид цены {r.priceType} · {r.within?'Цена с НДС':'Цена без НДС'}</p>
     <DataTable heads={['Товар','Код','Ед.','Коэф.','Код НДС','Кол-во','Цена','Итого']} rows={r.lines.map(l=>[l.name,l.item,l.unit,l.factor,l.nds,l.qty,money(l.price),money(l.total)])}/>
-    <div className="bill-actions">{!r.delivery&&<button className="primary" disabled={busy} onClick={()=>download(r)}><Download/>Скачать XML</button>}
+    <div className="bill-actions">{c.can('bills.xml')&&!r.delivery&&<button className="primary" disabled={busy} onClick={()=>download(r)}><Download/>Скачать XML</button>}
     {r.exported&&<span>Последняя выдача {new Date(r.exported).toLocaleString('ru-RU')}</span>}</div></details>)}
  </Panel>:<Panel title="Новая приходная накладная">
  <form onSubmit={save}>
@@ -87,7 +87,7 @@ export default function Bills({c,api,catalog,today,Panel,DataTable}){
     <button type="button" disabled={draft.lines.length===1} onClick={()=>set({...draft,lines:draft.lines.filter((_,j)=>i!==j)})}>Удалить строку</button>
     </div>
     {selected&&<div className="bill-actions">
-     <button type="button" className="link" onClick={()=>c.open({type:'item',row:selected})}>Цена продажи и штрихкоды</button>
+     {c.editItems&&<button type="button" className="link" onClick={()=>c.open({type:'item',row:selected})}>Цена продажи и штрихкоды</button>}
      {local&&<span>В кабинете {money(local.price/100)} · {local.codes.join(', ')||'без штрихкода'}</span>}
     </div>}
    </fieldset>

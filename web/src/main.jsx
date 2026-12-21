@@ -3,6 +3,8 @@ import {createRoot} from 'react-dom/client'
 import {LayoutDashboard,CalendarDays,Warehouse,Fuel,Store,Users,Settings,ChevronDown,ChevronLeft,ChevronRight,RotateCw,ArrowUpRight,Download,LogOut,Plus,Menu,X,Copy,Check,ChartPie,Wallet,ReceiptText,ArrowRight,FileText,Clock3,Radio,Database,Search,Tag,CheckCircle2,Pencil,Send,LockKeyhole,PanelLeft,UserRound,Layers,TriangleAlert} from 'lucide-react'
 import './styles.css'
 import Bills from './Bills'
+import {Staff,PasswordForm} from './Staff'
+import {UserCog,KeyRound} from 'lucide-react'
 import {RetailEditor,Scanner,RetailStatus} from './Retail'
 const fmt=(n,min=2)=>Number(n||0).toLocaleString('ru-RU',{minimumFractionDigits:min,maximumFractionDigits:min})
 const rub=n=>fmt(n/100)+' ₽',lit=n=>fmt(n/100)+' л',sum=(a,k)=>a.reduce((s,i)=>s+Number(i[k]||0),0)
@@ -18,13 +20,13 @@ async function api(url,body,file=false){
  let data=await res.json().catch(()=>({}))
  if(!res.ok){
    if(res.status===419){location.reload();throw Error('Сессия истекла')}
-   let err=Error(res.status===422?'Проверьте значения полей':res.status>=500?'Сервис временно недоступен':data.message||'Запрос не выполнен')
+   let err=Error(res.status===422?(data.errors?'Проверьте значения полей':data.message||'Проверьте значения полей'):res.status>=500?'Сервис временно недоступен':data.message||'Запрос не выполнен')
    err.status=res.status;throw err
  }
  if(data.csrf)csrf=data.csrf
  return data
 }
-const pages=[['overview','Обзор',LayoutDashboard],['shifts','Смены',CalendarDays],['fuel','Топливо',Fuel],['shop','Магазин',Store],['partners','Контрагенты',Users],['settings','Настройки',Settings]]
+const pages=[['overview','Обзор',LayoutDashboard],['shifts','Смены',CalendarDays],['fuel','Топливо',Fuel],['shop','Магазин',Store],['partners','Контрагенты',Users],['staff','Сотрудники',UserCog],['settings','Настройки',Settings]]
 const tones=['#167c61','#68bfa6','#ecae49','#6c93d2','#adbdc5']
 const moneyKeys={101:3,103:1,104:2,105:0}
 const reason={summary:'В сводке нет ID контрагентов',agent_only:'Есть только привязка агента',missing_partner:'Не указан контрагент',partner_conflict:'Конфликт контрагентов',shift_not_final:'Смена не завершена',check_order:'Проверить заказ',check_debt_register:'Сверить регистр долгов',check_fuel_link:'Проверить движение топлива',mode_mismatch:'Способ оплаты изменился',matched:'Сверено'}
@@ -45,18 +47,22 @@ function DataTable({heads,rows,empty='Нет записей',onRow}){
 }
 function Panel({title,action,children,cls=''}){return <section className={'panel '+cls}><div className="panel-title"><h2>{title}</h2>{action}</div>{children}</section>}
 const Badge=({children,type=''})=><span className={'badge '+type}>{children}</span>
-function Dialog({close,title,children}){
+function Dialog({close,title,children,wide=false}){
  const ref=useRef(null)
  useEffect(()=>{ref.current.showModal();return ()=>ref.current?.close()},[])
- return <dialog ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><div className="inside"><div className="panel-title"><h2>{title}</h2><button aria-label="Закрыть" onClick={close}><X/></button></div>{children}</div></dialog>
+ return <dialog className={wide?"staff-dialog":""} ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><div className="inside"><div className="panel-title"><h2>{title}</h2><button aria-label="Закрыть" onClick={close}><X/></button></div>{children}</div></dialog>
 }
-function csv(name,lines){
- const cell=v=>{let s=String(v??'');if(typeof v==='string'&&/^[=+@\s-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
-}
-function exportShift(s){
- const dec=n=>(n/100).toFixed(2).replace('.',',')
- csv('Смена-'+s.number,[['Смена','Начало','Окончание','Источник'],[s.number,s.start,s.end,s.revision?'Воркер':'Файл'],[],['Код','Оплата','Заказы','Литры','Сумма, ₽'],...s.groups.map(g=>[g.mode,g.name,g.count,dec(g.volume),dec(g.amount)]),[],['Резервуар','Марка','Начало, л','Приём, л','Отпуск, л','Замер, л'],...s.tanks.map(t=>[t.number,t.fuel,t.start,t.received,t.pumped,t.measured]),[],['Документы магазина','Строки','Сумма строк, ₽'],[s.shop.count,s.shop.lines,dec(s.shop.total)]])
+async function exportShift(s){
+ const response=await fetch('/api/shifts/'+s.id+'/csv',{cache:'no-store',headers:{Accept:'text/csv'}})
+ if(!response.ok||!response.headers.get('Content-Type')?.startsWith('text/csv')){
+   alert('Не удалось скачать смену. Проверьте права доступа и обновите страницу.')
+   return
+ }
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(await response.blob())
+ a.download='Смена-'+s.number+'.csv'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
 function ShiftNav({c}){
  const {db,s,pick}=c
@@ -66,7 +72,7 @@ function ShiftNav({c}){
  return <div className="tools"><div className="picker"><button aria-label="Предыдущая смена" disabled={i===db.shifts.length-1} onClick={()=>pick(db.shifts[i+1])}><ChevronLeft/></button>
  <button onClick={()=>set(true)}><CalendarDays/>{date(s.start)} <b>·</b> № {s.number}<ChevronDown/></button>
  <button aria-label="Следующая смена" disabled={!i} onClick={()=>pick(db.shifts[i-1])}><ChevronRight/></button></div>
- <button className="outlined export" aria-label="Выгрузить смену в CSV" onClick={()=>exportShift(s)}><Download/><span>Скачать CSV</span></button>
+ {c.can("reports.export")&&<button className="outlined export" aria-label="Выгрузить смену в CSV" onClick={()=>exportShift(s)}><Download/><span>Скачать CSV</span></button>}
  {open&&<Dialog close={()=>set(false)} title="Выберите смену">{db.shifts.map(x=><button key={x.id} className="shift-choice" onClick={()=>{pick(x);set(false)}}>№ {x.number} · {date(x.start)} · {time(x.start)} {x.id===s.id&&<Check/>}</button>)}</Dialog>}</div>
 }
 function Totals({s}){
@@ -107,7 +113,7 @@ function Payments({s,c}){
 function Tanks({c,full=false}){
  const {s}=c
  const data=[...s.tanks].sort((a,b)=>a.number-b.number)
- return <Panel title="Резервуары" action={full?<Badge>Литры</Badge>:<button className="link" onClick={()=>c.go('fuel')}>Всё топливо<ChevronRight/></button>}>
+ return <Panel title="Резервуары" action={full||!c.can("fuel.view")?<Badge>Литры</Badge>:<button className="link" onClick={()=>c.go('fuel')}>Всё топливо<ChevronRight/></button>}>
  <DataTable heads={['Резервуар','Топливо','На начало, л','Приём, л','Отпуск, л','Расчётный остаток, л','Замер, л']} rows={data.map(t=>{
  let name=titleFuel(t.fuel)
  return [<span className="tank"><Database/>№ {t.number}</span>,<span className="type"><i style={{background:gradeColor(name)}}/>{name}</span>,fmt(t.start),fmt(t.received),fmt(t.pumped),<b>{fmt(t.start+t.received+t.inDuct-t.pumped-t.outDuct-t.loss+t.surplus)}</b>,t.measured==null?'—':fmt(t.measured)]})} empty="Нет данных по резервуарам"/>
@@ -115,7 +121,7 @@ function Tanks({c,full=false}){
 }
 function Overview({c}){
  const {s}=c
- return <><Totals s={s}/>{s.fuelUnknown?<ShopDocs c={c}/>:<><div className="charts"><Sales s={s}/><Payments key={s.id} s={s} c={c}/></div><Tanks c={c}/></>}
+ return <><Totals s={s}/>{s.fuelUnknown?(c.can('shop.view')?<ShopDocs c={c}/>:<Panel title="Магазин"><p className="shop-info">Строк продаж · {s.shop.lines} · {rub(s.shop.total)}</p></Panel>):<><div className="charts"><Sales s={s}/><Payments key={s.id} s={s} c={c}/></div><Tanks c={c}/></>}
  <div className="footnote"><Clock3/> {time(s.start)} – {time(s.end)} · {s.revision?'Снимок воркера, версия '+s.revision:'Сводка из файла'} · {s.end?'Смена закрыта':'Смена открыта'}</div></>
 }
 function Shifts({c}){
@@ -152,28 +158,29 @@ function Shop({c}){
  const amounts=(cat?.stock||[]).filter(x=>(!warehouse||warehouse==x.warehouse)&&match(index.get(x.item)||x))
  const qty=v=>v==null?'—':fmt(v/1000,3)
  const stale=cat&&Date.now()-Date.parse(cat.received)>900000
- const tabs=<Tabs list={['Каталог','Сканер','Склад','Приходы','Документы ТОПАЗа']} active={tab} set={v=>{set(v);search('')}}/>
+ const tabs=<Tabs list={['Каталог','Сканер','Склад',...(c.can('bills.view')?['Приходы']:[]),'Документы ТОПАЗа']} active={tab} set={v=>{set(v);search('')}}/>
  if(tab==='Сканер')return <>{tabs}<Scanner c={c} Panel={Panel}/></>
  if(tab==='Приходы')return <>{tabs}<Bills c={c} api={api} catalog={cat} today={today} Panel={Panel} DataTable={DataTable}/></>
  return <>{tabs}
  {tab!=='Документы ТОПАЗа'&&<div className="shop-tools">
- <div>{cat?<><Badge type={stale?'warn':'ok'}>{stale?'Данные устарели':'ТОПАЗ'}</Badge> Снимок от {date(cat.captured)} · {time(cat.captured)} · Карточек {cat.items.length}</>:<><Badge type="warn">Нет выгрузки</Badge> {db.site.worker?'Ожидаем каталог от воркера 0.3.1':'Подключите воркер для загрузки магазина'} <button className="link" onClick={()=>c.go('settings')}>Настройки</button></>}</div>
+ <div>{cat?<><Badge type={stale?'warn':'ok'}>{stale?'Данные устарели':'ТОПАЗ'}</Badge> Снимок от {date(cat.captured)} · {time(cat.captured)} · Карточек {cat.items.length}</>:<><Badge type="warn">Нет выгрузки</Badge> Ожидаем каталог от воркера {db.me.owner&&<button className="link" onClick={()=>c.go('settings')}>Настройки</button>}</>}</div>
  <SearchBox q={q} set={search}/></div>}
+ {tab==='Каталог'&&c.can('items.edit')&&!c.editItems&&<p className="note">Для изменения товаров при включённом обмене требуется право отправки в ТОПАЗ.</p>}
  {tab==='Каталог'?<>
  {cat&&<Panel cls="shop-data" title="Товары ТОПАЗа" action={<select aria-label="Вид цены" value={price} onChange={e=>choosePrice(e.target.value)}><option value="">Все виды цен</option>{Object.entries(cat.prices).map(([id,name])=><option key={id} value={id}>{name} · № {id}</option>)}</select>}>
  <DataTable heads={['Наименование','ID','Штрихкоды','Ед.','Вид цены','Цена','']} rows={remote.map(x=>{
  const prices=x.prices.filter(p=>!price||p.type==price)
- return [<div className="shop-name"><b>{x.name}</b>{(x.group||x.service)&&<small>{[x.group,x.service?'Услуга':''].filter(Boolean).join(' · ')}</small>}</div>,x.item,x.codes.length?x.codes.map(code=><div key={code}>{code}</div>):'—',x.unit||'—',prices.length?prices.map((p,i)=><div key={i}>{cat.prices[p.type]}</div>):'—',prices.length?prices.map((p,i)=><div key={i}><b>{p.price==null?'—':rub(p.price)}</b></div>):'—',!x.service&&<button className="link" onClick={()=>c.open({type:'item',row:x,priceType:price||undefined})}>Цена и коды</button>]
+ return [<div className="shop-name"><b>{x.name}</b>{(x.group||x.service)&&<small>{[x.group,x.service?'Услуга':''].filter(Boolean).join(' · ')}</small>}</div>,x.item,x.codes.length?x.codes.map(code=><div key={code}>{code}</div>):'—',x.unit||'—',prices.length?prices.map((p,i)=><div key={i}>{cat.prices[p.type]}</div>):'—',prices.length?prices.map((p,i)=><div key={i}><b>{p.price==null?'—':rub(p.price)}</b></div>):'—',c.editItems&&!x.service&&<button className="link" onClick={()=>c.open({type:'item',row:x,priceType:price||undefined})}>Цена и коды</button>]
  })} empty={q?'Ничего не найдено':'Каталог ТОПАЗа пуст'}/>
  {(cat.unmatched.codes>0||cat.unmatched.prices>0)&&<p className="footnote">Без карточки товара · штрихкодов {cat.unmatched.codes}, цен {cat.unmatched.prices}</p>}
  </Panel>}
- <Panel title="Карточки кабинета" action={<button className="primary" onClick={()=>c.open({type:'item'})}><Plus/>Товар</button>}><DataTable heads={['Наименование','ID ТОПАЗа','Штрихкоды','Ед.','Цена продажи','Сверка с ТОПАЗом','']} rows={goods.map(x=>[x.name,x.item,x.codes?.join(', ')||x.barcode||'—',x.unit,<div>{rub(x.price)}<small>{cat?.prices[x.price_type]}</small></div>,<RetailStatus item={x} remote={index.get(x.item)}/>,<button aria-label="Изменить"><Pencil/></button>])} onRow={i=>c.open({type:'item',row:goods[i]})} empty={q?'Ничего не найдено':'Здесь появятся товары, созданные вручную'}/></Panel></>
+ <Panel title="Карточки кабинета" action={c.editItems&&<button className="primary" onClick={()=>c.open({type:'item'})}><Plus/>Товар</button>}><DataTable heads={['Наименование','ID ТОПАЗа','Штрихкоды','Ед.','Цена продажи','Сверка с ТОПАЗом','']} rows={goods.map(x=>[x.name,x.item,x.codes?.join(', ')||x.barcode||'—',x.unit,<div>{rub(x.price)}<small>{cat?.prices[x.price_type]}</small></div>,<RetailStatus item={x} remote={index.get(x.item)}/>,c.editItems&&<button aria-label="Изменить"><Pencil/></button>])} onRow={c.editItems?i=>c.open({type:'item',row:goods[i]}):undefined} empty={q?'Ничего не найдено':'Здесь появятся товары, созданные вручную'}/></Panel></>
  :tab==='Склад'?<>
  {cat&&<Panel cls="shop-data" title="Остатки ТОПАЗа" action={<select aria-label="Склад" value={warehouse} onChange={e=>chooseWarehouse(e.target.value)}><option value="">Все склады</option>{Object.entries(cat.warehouses).map(([id,name])=><option key={id} value={id}>{name} · № {id}</option>)}</select>}>
  <div className="shop-info"><Badge type="warn">Нужна сверка</Badge> Сравните оба регистра с отчётом ТОПАЗа на время снимка. Каждая колонка показана отдельно. Прочерк означает отсутствие записи.</div>
  <DataTable heads={['Товар','ID','Склад','Ед.','rgItemRests','rgItemRestsChange']} rows={amounts.map(x=>[<b className="shop-name">{index.get(x.item)?.name||'Товар без карточки'}</b>,x.item,cat.warehouses[x.warehouse],index.get(x.item)?.unit||'—',qty(x.rests),qty(x.changes)])} empty={q?'Ничего не найдено':'Нет строк по выбранному складу'}/>
  </Panel>}
- <Panel title="Остатки по ручным движениям" action={<button className="primary" disabled={!db.goods.length} onClick={()=>c.open({type:'stock'})}><Plus/>Движение</button>}>
+ <Panel title="Остатки по ручным движениям" action={c.can("stock.edit")&&<button className="primary" disabled={!db.goods.length} onClick={()=>c.open({type:'stock'})}><Plus/>Движение</button>}>
  <DataTable heads={['Товар','Склад ID','Количество']} rows={Object.values(stock).map(x=>[itemName(db,x.item),x.warehouse,fmt(x.qty/1000,3)])} empty="Ручных движений пока нет"/></Panel>
  <Panel title="Журнал движений"><DataTable heads={['Дата','Товар','Склад ID','Операция','Основание','Количество']} rows={db.stock.map(x=>[date(x.date),itemName(db,x.item),x.warehouse,stockKind[x.kind],x.reference,fmt(x.qty/1000,3)])}/></Panel><p className="note">Продажи ТОПАЗа не уменьшают эти остатки, пока не сверены статусы документов.</p></>
  :s?<><ShiftNav c={c}/><ShopDocs c={c}/><p className="note">Статусы и возвраты требуют сверки. Суммы строк не включены в выручку.</p></>:<Panel title="Документы ТОПАЗа"><div className="empty">Смены ещё не получены</div></Panel>}</>
@@ -184,10 +191,10 @@ function Partners({c}){
  return <>
  <div className="metrics triple">{[['Начислено по ведомостям',sum(db.partners,'charged')],['К погашению',db.partners.reduce((a,p)=>a+Math.max(0,balance(p)),0)],['Требует сверки',sum(db.review,'amount')]].map(([k,v])=><div key={k} className="metric"><div>{k}</div><strong>{rub(v)}</strong></div>)}</div>
  <Tabs list={['Балансы','Начисления','На проверке','Погашения']} active={tab} set={set}/>
- {tab==='Балансы'?<Panel title="Контрагенты" action={<button className="primary" onClick={()=>open({type:'partner'})}><Plus/>Контрагент</button>}><DataTable heads={['Название','ID','На начало','Начислено','Погашено','Баланс','']} rows={db.partners.map(p=>[<button className="link" onClick={()=>open({type:'partner',row:p})}>{p.name}<Pencil/></button>,p.pid,rub(p.opening),rub(p.charged),rub(p.paid),<b>{rub(balance(p))}</b>,<button className="outlined" onClick={()=>open({type:'payment',row:p})}>Внести оплату</button>])} empty="Добавьте контрагента или подключите воркер для загрузки ведомостей"/></Panel>
+ {tab==='Балансы'?<Panel title="Контрагенты" action={c.can("partners.edit")&&<button className="primary" onClick={()=>open({type:'partner'})}><Plus/>Контрагент</button>}><DataTable heads={['Название','ID','На начало','Начислено','Погашено','Баланс','']} rows={db.partners.map(p=>[c.can("partners.edit")?<button className="link" onClick={()=>open({type:'partner',row:p})}>{p.name}<Pencil/></button>:p.name,p.pid,rub(p.opening),rub(p.charged),rub(p.paid),<b>{rub(balance(p))}</b>,c.can("payments.add")&&<button className="outlined" onClick={()=>open({type:'payment',row:p})}>Внести оплату</button>])} empty="Добавьте контрагента или подключите воркер для загрузки ведомостей"/></Panel>
  :tab==='Начисления'?<Panel title="Сверенные начисления"><DataTable heads={['Контрагент','Смена','Заказ ID','Начисление']} rows={db.charges.map(x=>[party(db,x.partnerId),x.number,x.orderId,rub(x.amount)])}/></Panel>
  :tab==='На проверке'?<Panel title="Не включены в долг"><DataTable heads={['Смена','Контрагент','Заказы','Причина','Сумма']} rows={db.review.map(x=>[x.number||x.sid,party(db,x.partnerId),x.count,reason[x.reason]||x.reason,rub(x.amount)])}/></Panel>
- :<Panel title="Погашения"><DataTable heads={['Дата','Контрагент','Документ','Сумма','']} rows={db.payments.map(p=>[date(p.paid),party(db,p.pid),p.note||'—',rub(p.amount),p.voided?'Отменено':<button className="link" onClick={()=>open({type:'void',row:p})}>Отменить</button>])}/></Panel>}
+ :<Panel title="Погашения"><DataTable heads={['Дата','Контрагент','Документ','Сумма','']} rows={db.payments.map(p=>[date(p.paid),party(db,p.pid),p.note||'—',rub(p.amount),p.voided?'Отменено':c.can('payments.void')&&<button className="link" onClick={()=>open({type:'void',row:p})}>Отменить</button>])}/></Panel>}
  <p className="note">Баланс складывается из начального долга и сверенных начислений за вычетом оплат. Отрицательный баланс означает аванс.</p></>
 }
 function CatalogTrial(){
@@ -250,6 +257,7 @@ function WritePanel({c}){
 }
 function SettingsPage({c}){
  const site=c.db.site
+ if(!c.db.me.owner)return <WritePanel c={c}/>
  return <><Panel title="Станция" action={<button className="outlined" onClick={()=>c.open({type:'station',row:site})}><Pencil/>Изменить</button>}><div className="settings"><b>{site.name}</b></div></Panel>
  <WritePanel c={c}/>
  <CatalogTrial/>
@@ -298,36 +306,43 @@ function Editor({c}){
  </Dialog>
 }
 function App(){
- const [db,dbSet]=useState(),[id,choose]=useState(),[page,nav]=useState(location.hash.slice(1)||'overview'),[modal,open]=useState(null),[menu,toggle]=useState(false),[loading,load]=useState(false),[error,set]=useState(''),[detail,show]=useState()
+ const [db,dbSet]=useState(),[id,choose]=useState(),[requested,nav]=useState(location.hash.slice(1)||'overview'),[modal,open]=useState(null),[menu,toggle]=useState(false),[loading,load]=useState(false),[error,set]=useState(''),[detail,show]=useState()
  async function reload(manual=false){
    if(manual)load(true)
    try{
      const data=await api('/api/dashboard')
      data.goods=[...new Map([...(data.catalog?.items||[]),...data.items].map(x=>[x.item,x])).values()].filter(x=>x.item>0).sort((a,b)=>a.name.localeCompare(b.name,'ru'))
      dbSet(data);set('')
-   }catch(e){if(e.status===401)dbSet(null);else set(e.message)}finally{if(manual)setTimeout(()=>load(false),400)}
+   }catch(e){if(e.status===401){open(null);show(null);choose(undefined);toggle(false);dbSet(null)}else set(e.message)}finally{if(manual)setTimeout(()=>load(false),400)}
  }
  useEffect(()=>{reload();let change=()=>nav(location.hash.slice(1)||'overview');window.addEventListener('hashchange',change)
  let interval=setInterval(()=>{if(!document.hidden&&db)reload()},30000)
  return ()=>{clearInterval(interval);window.removeEventListener('hashchange',change)}},[!!db])
+ const can=right=>!!db?.me?.rights.includes(right)
+ const owner=!!db?.me?.owner
+ const allowed={overview:can('reports.view'),shifts:can('reports.view'),fuel:can('fuel.view'),shop:can('shop.view'),partners:can('partners.view'),staff:owner,settings:owner||can('topaz.manage')}
+ const visible=pages.filter(([p])=>allowed[p]===true)
+ const page=allowed[requested]===true?requested:visible[0]?.[0]||'none'
  const s=db?.shifts.find(x=>x.id===id)||db?.shifts[0]
  useEffect(()=>{let mounted=true;show(null);if(s?.revision&&['fuel','shop'].includes(page))api('/api/shifts/'+s.id).then(x=>{if(mounted)show(x.data)}).catch(e=>set(e.message));return()=>{mounted=false}},[s?.id,s?.revision,page])
  if(db===undefined)return <div className="login">{error?<button onClick={()=>reload()}>Повторить загрузку</button>:<Brand/>}</div>
  if(!db)return <Login reload={reload}/>
  function go(p){location.hash=p;nav(p);toggle(false);window.scrollTo(0,0)}
- const c={db,s,go,pick:x=>choose(x.id),open,modal,detail,reload}
+ const sendAllowed=!db.site.outbound||can('topaz.send')
+ const c={db,s,go,pick:x=>choose(x.id),open,modal,detail,reload,can,editItems:can('items.edit')&&sendAllowed,createBills:can('bills.create')&&sendAllowed}
  const Page=({shifts:Shifts,shop:Shop,fuel:FuelPage,partners:Partners,settings:SettingsPage})[page]||Overview
- const title=page==='overview'?'Обзор смены':pages.find(i=>i[0]===page)?.[1]||'Обзор'
+ const title=page==='none'?'Доступ ограничен':page==='overview'?'Обзор смены':pages.find(i=>i[0]===page)?.[1]||'Обзор'
  return <div className="shell">
  {menu&&<button aria-label="Закрыть меню" className="shade" onClick={()=>toggle(false)}/>}
- <aside className={menu?'visible':''}><Brand/><div className="navlabel">Управление</div><nav>{pages.map(([p,n,Icon])=><button key={p} onClick={()=>go(p)} className={p===page?'active':''}><Icon/>{n}</button>)}</nav>
- <div className="bottom"><button className="connection" onClick={()=>go('settings')}><Radio/><span>Воркер ТОПАЗа<small><i className={db.site.seen?'green':''}/>{db.site.seen?'Пакет '+date(db.site.seen):db.site.worker?'Ожидание данных':'Не подключён'}</small></span><ChevronRight/></button>
- <div className="account"><div className="avatar">А</div><span>Администратор<small>Управляющий</small></span><button aria-label="Выйти" title="Выйти" onClick={async()=>{await api('/logout',{});location.reload()}}><LogOut/></button></div></div></aside>
- <div className="body"><header><button className="burger" aria-label="Меню" onClick={()=>toggle(true)}><Menu/></button><button className="station" onClick={()=>go('settings')}><Fuel/>{db.site.name}<ChevronDown/></button>
- <div className="status">{page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
+ <aside className={menu?'visible':''}><Brand/><div className="navlabel">Управление</div><nav>{visible.map(([p,n,Icon])=><button key={p} onClick={()=>go(p)} className={p===page?'active':''}><Icon/>{n}</button>)}</nav>
+ <div className="bottom">{owner&&<button className="connection" onClick={()=>go('settings')}><Radio/><span>Воркер ТОПАЗа<small><i className={db.site.seen?'green':''}/>{db.site.seen?'Пакет '+date(db.site.seen):db.site.worker?'Ожидание данных':'Не подключён'}</small></span><ChevronRight/></button>}
+ {!owner&&<button className="link own-password" onClick={()=>open({type:'password'})}><KeyRound/>Сменить пароль</button>}
+ <div className="account"><div className="avatar">{db.me.name[0].toUpperCase()}</div><span>{db.me.name}<small>{db.me.role}</small></span><button aria-label="Выйти" title="Выйти" onClick={async()=>{await api('/logout',{});location.reload()}}><LogOut/></button></div></div></aside>
+ <div className="body"><header><button className="burger" aria-label="Меню" onClick={()=>toggle(true)}><Menu/></button><button className="station" disabled={!allowed.settings} onClick={()=>go('settings')}><Fuel/>{db.site.name}{allowed.settings&&<ChevronDown/>}</button>
+ <div className="status">{['staff','settings','partners','none'].includes(page)?null:page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
  <main><div className="heading"><h1>{title}</h1>{['overview','fuel'].includes(page)&&<ShiftNav c={c}/>}</div>
  {error&&<p role="alert">{error}</p>}
- {!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен"><button className="link" onClick={()=>go('settings')}>Подключить воркер</button></Panel>:<Page c={c}/>}</main></div>
- {modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
+ {page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>
+ {modal?.type==='password'?<PasswordForm api={api} Dialog={Dialog} close={()=>open(null)}/>:modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

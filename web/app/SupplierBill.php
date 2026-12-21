@@ -50,6 +50,7 @@ final class SupplierBill
         $key=hash('sha256',mb_strtolower(json_encode([$bill['partner'],$bill['date'],$number],JSON_UNESCAPED_UNICODE)));
         return DB::transaction(function()use($bill,$key,$request){
         $site=DB::table('stations')->lockForUpdate()->find(1);
+        abort_if($site->outbound && !Access::can($request,'topaz.send'),403,'Для сохранения нужна отправка в ТОПАЗ.');
         abort_if((bool)$site->outbound!==$request->boolean('auto'),409,'Режим записи изменился. Обновите страницу.');
         $bill['within']=(bool)$bill['within'];
         $inserted=DB::table('supplier_bills')->insertOrIgnore([
