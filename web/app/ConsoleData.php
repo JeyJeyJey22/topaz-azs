@@ -4,7 +4,10 @@ use Illuminate\Support\Facades\DB;
 
 class ConsoleData {
     static function all():array {
-        $site=DB::table('stations')->first(['name','worker','seen']);
+        $site=DB::table('stations')->first(['name','worker','seen','outbound','writer_seen']);
+        $site->jobs=DB::table('station_jobs')->where('worker',$site->worker)
+            ->orderByRaw("case when status='done' then 1 else 0 end")->orderByDesc('id')->limit(100)
+            ->get(['job','kind','target','created','status','result']);
         $balances=[];$review=[];$shifts=[];$history=[];
         foreach(DB::table('partners')->get() as $p)$balances[$p->pid]=(array)$p+['charged'=>0,'paid'=>0,'orders'=>0];
         $ensure=function($id)use(&$balances){
@@ -45,7 +48,13 @@ class ConsoleData {
             $shop=$row->revision?['count'=>count($d['shop']),'lines'=>count($d['lines']),'total'=>array_sum(array_map(fn($l)=>Snapshot::number($l['total']),$d['lines']))]:$b['shopSummary'];
             $shifts[]=$s+['revision'=>$row->revision,'received'=>$row->received,'groups'=>array_values($byMode),'byTank'=>array_values($byTank),'tanks'=>$d['tanks'],'shop'=>$shop,'warnings'=>$b['warnings'],'receipts'=>$d['receipts']];
         }
+        $extra=DB::table('item_codes')->orderBy('code')->get()->groupBy('item');
+        $items=DB::table('items')->orderBy('name')->get();
+        foreach($items as $item){
+            $item->codes=$item->barcode===null?[]:[$item->barcode];
+            foreach($extra[$item->item]??[] as $row)$item->codes[]=$row->code;
+        }
         return ['site'=>$site,'shifts'=>$shifts,'partners'=>array_values($balances),'review'=>$review,'charges'=>$history,'payments'=>$payments,
-        'catalog'=>ShopCatalog::latest(),'items'=>DB::table('items')->orderBy('name')->get(),'stock'=>DB::table('stock_entries')->orderByDesc('date')->orderByDesc('id')->get()];
+        'catalog'=>ShopCatalog::latest(),'items'=>$items,'stock'=>DB::table('stock_entries')->orderByDesc('date')->orderByDesc('id')->get()];
     }
 }

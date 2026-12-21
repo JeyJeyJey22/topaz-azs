@@ -2,6 +2,8 @@ import React,{useEffect,useState,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {LayoutDashboard,CalendarDays,Warehouse,Fuel,Store,Users,Settings,ChevronDown,ChevronLeft,ChevronRight,RotateCw,ArrowUpRight,Download,LogOut,Plus,Menu,X,Copy,Check,ChartPie,Wallet,ReceiptText,ArrowRight,FileText,Clock3,Radio,Database,Search,Tag,CheckCircle2,Pencil,Send,LockKeyhole,PanelLeft,UserRound,Layers,TriangleAlert} from 'lucide-react'
 import './styles.css'
+import Bills from './Bills'
+import {RetailEditor,Scanner,RetailStatus} from './Retail'
 const fmt=(n,min=2)=>Number(n||0).toLocaleString('ru-RU',{minimumFractionDigits:min,maximumFractionDigits:min})
 const rub=n=>fmt(n/100)+' ₽',lit=n=>fmt(n/100)+' л',sum=(a,k)=>a.reduce((s,i)=>s+Number(i[k]||0),0)
 const date=v=>v?new Date(v).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}).replace(' г.',''):'—'
@@ -9,8 +11,10 @@ const time=v=>v?new Date(v).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 const titleFuel=x=>x?.replace(/^Аи-?(\d+)/i,'АИ-$1')||'Не указано'
 let csrf=document.querySelector('meta[name=csrf-token]').content
-async function api(url,body){
+async function api(url,body,file=false){
  const res=await fetch(url,{method:body?'POST':'GET',headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':csrf},body:body?JSON.stringify(body):undefined,cache:'no-store'})
+ if(file&&res.ok&&res.headers.get('Content-Type')?.startsWith('application/xml'))return res.blob()
+ if(file&&res.ok)throw Error('Не получен XML. Проверьте вход в кабинет.')
  let data=await res.json().catch(()=>({}))
  if(!res.ok){
    if(res.status===419){location.reload();throw Error('Сессия истекла')}
@@ -148,19 +152,22 @@ function Shop({c}){
  const amounts=(cat?.stock||[]).filter(x=>(!warehouse||warehouse==x.warehouse)&&match(index.get(x.item)||x))
  const qty=v=>v==null?'—':fmt(v/1000,3)
  const stale=cat&&Date.now()-Date.parse(cat.received)>900000
- return <><Tabs list={['Каталог','Склад','Документы ТОПАЗа']} active={tab} set={v=>{set(v);search('')}}/>
+ const tabs=<Tabs list={['Каталог','Сканер','Склад','Приходы','Документы ТОПАЗа']} active={tab} set={v=>{set(v);search('')}}/>
+ if(tab==='Сканер')return <>{tabs}<Scanner c={c} Panel={Panel}/></>
+ if(tab==='Приходы')return <>{tabs}<Bills c={c} api={api} catalog={cat} today={today} Panel={Panel} DataTable={DataTable}/></>
+ return <>{tabs}
  {tab!=='Документы ТОПАЗа'&&<div className="shop-tools">
  <div>{cat?<><Badge type={stale?'warn':'ok'}>{stale?'Данные устарели':'ТОПАЗ'}</Badge> Снимок от {date(cat.captured)} · {time(cat.captured)} · Карточек {cat.items.length}</>:<><Badge type="warn">Нет выгрузки</Badge> {db.site.worker?'Ожидаем каталог от воркера 0.3.1':'Подключите воркер для загрузки магазина'} <button className="link" onClick={()=>c.go('settings')}>Настройки</button></>}</div>
  <SearchBox q={q} set={search}/></div>}
  {tab==='Каталог'?<>
  {cat&&<Panel cls="shop-data" title="Товары ТОПАЗа" action={<select aria-label="Вид цены" value={price} onChange={e=>choosePrice(e.target.value)}><option value="">Все виды цен</option>{Object.entries(cat.prices).map(([id,name])=><option key={id} value={id}>{name} · № {id}</option>)}</select>}>
- <DataTable heads={['Наименование','ID','Штрихкоды','Ед.','Вид цены','Цена']} rows={remote.map(x=>{
+ <DataTable heads={['Наименование','ID','Штрихкоды','Ед.','Вид цены','Цена','']} rows={remote.map(x=>{
  const prices=x.prices.filter(p=>!price||p.type==price)
- return [<div className="shop-name"><b>{x.name}</b>{(x.group||x.service)&&<small>{[x.group,x.service?'Услуга':''].filter(Boolean).join(' · ')}</small>}</div>,x.item,x.codes.length?x.codes.map(code=><div key={code}>{code}</div>):'—',x.unit||'—',prices.length?prices.map((p,i)=><div key={i}>{cat.prices[p.type]}</div>):'—',prices.length?prices.map((p,i)=><div key={i}><b>{p.price==null?'—':rub(p.price)}</b></div>):'—']
+ return [<div className="shop-name"><b>{x.name}</b>{(x.group||x.service)&&<small>{[x.group,x.service?'Услуга':''].filter(Boolean).join(' · ')}</small>}</div>,x.item,x.codes.length?x.codes.map(code=><div key={code}>{code}</div>):'—',x.unit||'—',prices.length?prices.map((p,i)=><div key={i}>{cat.prices[p.type]}</div>):'—',prices.length?prices.map((p,i)=><div key={i}><b>{p.price==null?'—':rub(p.price)}</b></div>):'—',!x.service&&<button className="link" onClick={()=>c.open({type:'item',row:x,priceType:price||undefined})}>Цена и коды</button>]
  })} empty={q?'Ничего не найдено':'Каталог ТОПАЗа пуст'}/>
  {(cat.unmatched.codes>0||cat.unmatched.prices>0)&&<p className="footnote">Без карточки товара · штрихкодов {cat.unmatched.codes}, цен {cat.unmatched.prices}</p>}
  </Panel>}
- <Panel title="Карточки кабинета" action={<button className="primary" onClick={()=>c.open({type:'item'})}><Plus/>Товар</button>}><DataTable heads={['Наименование','ID ТОПАЗа','Штрихкод','Ед.','Цена','']} rows={goods.map(x=>[x.name,x.item,x.barcode||'—',x.unit,rub(x.price),<button aria-label="Изменить"><Pencil/></button>])} onRow={i=>c.open({type:'item',row:goods[i]})} empty={q?'Ничего не найдено':'Здесь появятся товары, созданные вручную'}/></Panel></>
+ <Panel title="Карточки кабинета" action={<button className="primary" onClick={()=>c.open({type:'item'})}><Plus/>Товар</button>}><DataTable heads={['Наименование','ID ТОПАЗа','Штрихкоды','Ед.','Цена продажи','Сверка с ТОПАЗом','']} rows={goods.map(x=>[x.name,x.item,x.codes?.join(', ')||x.barcode||'—',x.unit,<div>{rub(x.price)}<small>{cat?.prices[x.price_type]}</small></div>,<RetailStatus item={x} remote={index.get(x.item)}/>,<button aria-label="Изменить"><Pencil/></button>])} onRow={i=>c.open({type:'item',row:goods[i]})} empty={q?'Ничего не найдено':'Здесь появятся товары, созданные вручную'}/></Panel></>
  :tab==='Склад'?<>
  {cat&&<Panel cls="shop-data" title="Остатки ТОПАЗа" action={<select aria-label="Склад" value={warehouse} onChange={e=>chooseWarehouse(e.target.value)}><option value="">Все склады</option>{Object.entries(cat.warehouses).map(([id,name])=><option key={id} value={id}>{name} · № {id}</option>)}</select>}>
  <div className="shop-info"><Badge type="warn">Нужна сверка</Badge> Сравните оба регистра с отчётом ТОПАЗа на время снимка. Каждая колонка показана отдельно. Прочерк означает отсутствие записи.</div>
@@ -218,9 +225,33 @@ function CatalogTrial(){
  {error&&<p role="alert">{error}</p>}
  </div></Panel>
 }
+function WritePanel({c}){
+ const {outbound,writer_seen,jobs}=c.db.site
+ const [busy,lock]=useState(false),[error,set]=useState('')
+ async function action(url,body,message){
+   if(!confirm(message))return
+   lock(true);set('')
+   try{await api(url,body);await c.reload()}catch(e){set(e.message)}finally{lock(false)}
+ }
+ return <Panel title="Запись в ТОПАЗ" action={<Badge type={outbound?'ok':'warn'}>{outbound?'Включена':'Выключена'}</Badge>}>
+  <div className="settings"><p>Последний опрос <b>{writer_seen?new Date(writer_seen).toLocaleString('ru-RU'):'нет связи с модулем записи'}</b></p>
+   <p>Воркер 0.4.0 отправляет новые приходы, цены и дополнительные штрихкоды. Удаление кодов в кабинете не удаляет их на кассе.</p>
+   <button className="primary" disabled={busy||(!outbound&&!writer_seen)} onClick={()=>action('/api/outbound',{enabled:!outbound},outbound?
+    'Остановить выдачу заданий? Начатая операция может завершиться.':'После проверки на копии включить запись в ТОПАЗ? Будут отправлены оставшиеся задания и новые изменения.')}>{outbound?'Приостановить запись':'Включить запись'}</button>
+   {error&&<p role="alert">{error}</p>}
+  </div>
+  <DataTable heads={['Создано','Задание','Статус','Результат','']} empty="Заданий пока нет" rows={jobs.map(j=>[
+   new Date(j.created).toLocaleString('ru-RU'),(j.kind==='bill'?'Приход ID ':'Товар ID ')+j.target,
+   ({queued:'В очереди',sending:'Передано',done:'Записано',failed:'Ошибка'})[j.status],
+   <span className="shop-name">{j.result||'—'}</span>,j.status==='failed'&&<button className="link" disabled={!outbound||busy}
+    onClick={()=>action('/api/jobs/'+j.job+'/retry',{},'Повторить задание с тем же идентификатором?')}>Повторить</button>
+  ])}/>
+ </Panel>
+}
 function SettingsPage({c}){
  const site=c.db.site
  return <><Panel title="Станция" action={<button className="outlined" onClick={()=>c.open({type:'station',row:site})}><Pencil/>Изменить</button>}><div className="settings"><b>{site.name}</b></div></Panel>
+ <WritePanel c={c}/>
  <CatalogTrial/>
  <Panel title="Воркер ТОПАЗа" action={<Badge type={site.seen?'ok':'warn'}>{site.seen?'Данные получены':site.worker?'Ожидает отправки':'Не подключён'}</Badge>}>
  <div className="settings"><p>ID станции <b>{site.worker||'не назначен'}</b></p><p>Последний пакет <b>{site.seen?date(site.seen)+' · '+time(site.seen):'ещё не получен'}</b></p>
@@ -233,11 +264,10 @@ function SettingsPage({c}){
 const fields={
  partner:[['pid','ID контрагента в ТОПАЗе','id'],['name','Название'],['opening','Начальный долг, ₽','signed']],
  payment:[['paid','Дата платежа','date'],['amount','Сумма, ₽','money'],['note','Номер документа или комментарий','optional']],
- item:[['item','ID товара в ТОПАЗе','id'],['name','Название товара'],['barcode','Штрихкод','optional'],['unit','Единица измерения'],['price','Цена продажи, ₽','money']],
  stock:[['kind','Операция','kind'],['item','Товар','goods'],['warehouse','ID склада','id'],['date','Дата','date'],['qty','Количество','qty'],['reference','Основание']],
  station:[['name','Название станции']],link:[['worker','ID станции из воркера','worker']]
 }
-const names={item:'Карточка товара',partner:'Контрагент',payment:'Внести оплату',stock:'Складское движение',station:'Название станции',link:'Токен воркера',payments:'Способы оплаты',void:'Отменить погашение?'}
+const names={partner:'Контрагент',payment:'Внести оплату',stock:'Складское движение',station:'Название станции',link:'Токен воркера',payments:'Способы оплаты',void:'Отменить погашение?'}
 function Editor({c}){
  const {type,row={}}=c.modal
  const [busy,set]=useState(false),[error,err]=useState(''),[token,secret]=useState(''),[copied,copy]=useState(false)
@@ -298,6 +328,6 @@ function App(){
  <main><div className="heading"><h1>{title}</h1>{['overview','fuel'].includes(page)&&<ShiftNav c={c}/>}</div>
  {error&&<p role="alert">{error}</p>}
  {!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен"><button className="link" onClick={()=>go('settings')}>Подключить воркер</button></Panel>:<Page c={c}/>}</main></div>
- {modal&&<Editor c={c}/>}</div>
+ {modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

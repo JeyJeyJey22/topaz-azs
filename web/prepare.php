@@ -24,11 +24,29 @@ if(!Schema::hasTable('payments'))Schema::create('payments',function(Blueprint $t
 if(!Schema::hasTable('items'))Schema::create('items',function(Blueprint $t){
  $t->integer('item')->primary();$t->string('name');$t->string('barcode')->nullable()->unique();$t->bigInteger('price');$t->string('unit');
 });
+if(!Schema::hasColumn('items','price_type'))Schema::table('items',function(Blueprint $t){
+ $t->integer('price_type')->nullable();
+});
+if(!Schema::hasTable('item_codes'))Schema::create('item_codes',function(Blueprint $t){
+ $t->string('code',64)->primary();$t->integer('item')->index();
+});
 if(!Schema::hasTable('stock_entries'))Schema::create('stock_entries',function(Blueprint $t){
  $t->id();$t->integer('item');$t->integer('warehouse');$t->bigInteger('qty');$t->string('kind');$t->string('reference');$t->string('date');$t->string('request_id')->unique();
 });
 if(!Schema::hasTable('shop_catalogs'))Schema::create('shop_catalogs',function(Blueprint $t){
  $t->integer('id')->primary();$t->bigInteger('revision');$t->string('digest');$t->text('payload');$t->integer('item_count');$t->string('received');
+});
+if(!Schema::hasTable('supplier_bills'))Schema::create('supplier_bills',function(Blueprint $t){
+ $t->id();$t->string('identity',64)->unique();$t->text('payload');$t->string('exported')->nullable();
+});
+if(!Schema::hasColumn('stations','outbound'))Schema::table('stations',function(Blueprint $t){
+ $t->boolean('outbound')->default(false);$t->string('writer_seen')->nullable();
+});
+if(!Schema::hasTable('station_jobs'))Schema::create('station_jobs',function(Blueprint $t){
+ $t->id();$t->uuid('job')->unique();$t->string('worker',32);$t->string('kind',16);
+ $t->bigInteger('target');$t->text('payload');$t->string('status',20);
+ $t->string('created');$t->string('result')->nullable();
+ $t->index(['worker','status','id']);$t->index(['kind','target']);
 });
 if(isset($argv[1])){
  $data=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR);

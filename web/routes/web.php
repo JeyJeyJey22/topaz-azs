@@ -27,6 +27,11 @@ Route::post('/login',function(Request $r){
 });
 Route::post('/logout',function(Request $r){$r->session()->invalidate();$r->session()->regenerateToken();return ['ok'=>true];});
 Route::middleware([App\Admin::class])->group(function(){
+    Route::post('/api/outbound',[App\StationJobs::class,'toggle']);
+    Route::post('/api/jobs/{job}/retry',[App\StationJobs::class,'retry'])->whereUuid('job');
+    Route::get('/api/bills',[App\SupplierBill::class,'index']);
+    Route::post('/api/bills',[App\SupplierBill::class,'save']);
+    Route::post('/api/bills/{id}/xml',[App\SupplierBill::class,'download'])->whereNumber('id');
     Route::post('/api/catalog-trial',[App\CatalogTrial::class,'issue']);
     Route::get('/api/catalog-trial',[App\CatalogTrial::class,'status']);
     Route::get('/api/dashboard',fn()=>ConsoleData::all());
@@ -63,9 +68,37 @@ Route::middleware([App\Admin::class])->group(function(){
     })->whereNumber('id');
     Route::post('/api/item',function(Request $r){
         $v=$r->validate(['item'=>'required|integer|min:1|max:2147483647','name'=>'required|string|max:150','price'=>'required|integer|min:0|max:1000000000','barcode'=>'nullable|string|max:64','unit'=>'required|string|max:15']);
-        $v['barcode']=trim($v['barcode']??'')?:null;
-        abort_if($v['barcode']&&DB::table('items')->where('barcode',$v['barcode'])->where('item','<>',$v['item'])->exists(),409,'Штрихкод уже используется.');
-        DB::table('items')->updateOrInsert(['item'=>$v['item']],$v);return ['ok'=>true];
+        $options=$r->validate(['codes'=>'sometimes|array|list|max:50','codes.*'=>'required|string|max:64',
+            'price_type'=>'nullable|integer|between:0,2147483647']);
+        return DB::transaction(function()use($v,$options,$r){
+            $station=DB::table('stations')->lockForUpdate()->find(1);
+            abort_if((bool)$station->outbound!==$r->boolean('auto'),409,'Режим записи изменился. Обновите страницу.');
+            $catalog=App\ShopCatalog::latest();
+            $id=(int)$v['item'];
+            $codes=$options['codes']??array_merge([$v['barcode']??''],DB::table('item_codes')->where('item',$id)->pluck('code')->all());
+            $codes=array_values(array_filter(array_map('trim',$codes),'strlen'));
+            abort_if(count($codes)!==count(array_unique($codes)),409,'Штрихкод повторяется в карточке.');
+            foreach($codes as $code)abort_if(preg_match('/[\x00-\x1f\x7f]/',$code),422);
+            if(isset($options['price_type'])){
+                abort_unless(isset($catalog['prices'][$options['price_type']]),409,'Обновите каталог и выберите вид цены.');
+            }
+            if(array_key_exists('price_type',$options))$v['price_type']=$options['price_type'];
+            foreach($catalog['items']??[] as $other){
+                if($other['item']!=$id && array_intersect($other['codes'],$codes)){
+                    abort(409,'Штрихкод уже есть в ТОПАЗе у товара № '.$other['item'].' «'.$other['name'].'».');
+                }
+            }
+            foreach(['items'=>'barcode','item_codes'=>'code'] as $table=>$field){
+                $owner=DB::table($table)->where('item','<>',$id)->whereIn($field,$codes)->value('item');
+                abort_if($owner!==null,409,'Штрихкод уже назначен товару № '.$owner.'.');
+            }
+            if($station->outbound)App\StationJobs::item($station,$catalog,$v,$codes);
+            $v['barcode']=array_shift($codes);
+            DB::table('items')->updateOrInsert(['item'=>$id],$v);
+            DB::table('item_codes')->where('item',$id)->delete();
+            foreach($codes as $code)DB::table('item_codes')->insert(['item'=>$id,'code'=>$code]);
+            return ['ok'=>true];
+        },3);
     });
     Route::post('/api/stock',function(Request $r){
         $v=$r->validate(['item'=>'required|integer|min:1|max:2147483647','warehouse'=>'required|integer|min:1|max:2147483647','qty'=>'required|integer|min:1|max:100000000000','kind'=>'required|in:receipt,opening,writeoff','date'=>'required|date_format:Y-m-d','reference'=>'required|string|max:150','request_id'=>'required|uuid']);
