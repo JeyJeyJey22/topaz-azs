@@ -6,11 +6,12 @@ url,user,password=open(sys.argv[1]).read().splitlines()[:3]
 assert url=='http://127.0.0.1:8785' and '--fixture' in sys.argv
 class Client:
  def __init__(self):
+  self.station=None
   self.client=build_opener(HTTPCookieProcessor())
   self.csrf=re.search('name="csrf-token" content="(.*?)"',self.client.open(url+'/').read().decode())[1]
  def req(self,path,body=None,status=200):
   try:
-   r=self.client.open(Request(url+'/api/'+path if path!='login' else url+'/login',None if body is None else json.dumps(body).encode(),{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':self.csrf}),timeout=10)
+   r=self.client.open(Request(url+'/api/'+path if path!='login' else url+'/login',None if body is None else json.dumps(body).encode(),{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':self.csrf,**({'X-Station-Id':str(self.station)} if self.station else {})}),timeout=10)
   except HTTPError as e:r=e
   assert r.status==status,(path,r.status,status,r.read()[:150])
   if status!=200:return
@@ -111,3 +112,7 @@ if '--outbound' in sys.argv:
   print('OK separate permission for outbound bills and prices')
  finally:
   with conn:conn.execute('update stations set outbound=0 where id=1')
+
+if '--stations' in sys.argv:
+ from stations import check_sites
+ check_sites(a,s,staff,uid,url,sys.argv[sys.argv.index('--stations')+1])

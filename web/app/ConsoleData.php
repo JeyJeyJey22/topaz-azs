@@ -23,6 +23,7 @@ class ConsoleData {
             return '"'.str_replace('"','""',(string)$v).'"';
         };
         foreach($rows as $line)$csv.=implode(';',array_map($cell,$line))."\r\n";
+        Audit::record('reports','Выгрузка CSV','Смена № '.$s['number'],force:true);
         return response($csv)->header('Content-Type','text/csv; charset=utf-8')
             ->header('Content-Disposition',"attachment; filename=shift-$sid.csv");
     }
@@ -33,7 +34,7 @@ class ConsoleData {
         $shopAccess=$sid===null && $can('shop.view');
         $reports=$can('reports.view');
         $fuel=$can('fuel.view');
-        $site=DB::table('stations')->first(['name','worker','seen','outbound','writer_seen']);
+        $site=DB::table('stations')->where('id',Sites::id())->first(['id','name','worker','seen','outbound','writer_seen']);
         if($can('topaz.manage'))$site->jobs=DB::table('station_jobs')->where('worker',$site->worker)
             ->orderByRaw("case when status='done' then 1 else 0 end")->orderByDesc('id')->limit(100)
             ->get(['job','kind','target','created','status','result']);
@@ -41,16 +42,16 @@ class ConsoleData {
         if(!$can('topaz.manage'))unset($site->writer_seen);
         if(!$shopAccess&&!$can('topaz.manage'))unset($site->outbound);
         $balances=[];$review=[];$shifts=[];$history=[];
-        if($partners)foreach(DB::table('partners')->get() as $p)$balances[$p->pid]=(array)$p+['charged'=>0,'paid'=>0,'orders'=>0];
+        if($partners)foreach(Sites::table('partners')->get() as $p)$balances[$p->pid]=(array)$p+['charged'=>0,'paid'=>0,'orders'=>0];
         $ensure=function($id)use(&$balances){
             $balances[$id]??=['pid'=>$id,'name'=>'Контрагент № '.$id,'charged'=>0,'paid'=>0,'opening'=>0,'orders'=>0];
         };
-        $payments=$partners?DB::table('payments')->orderByDesc('paid')->orderByDesc('id')->get():[];
+        $payments=$partners?Sites::table('payments')->orderByDesc('paid')->orderByDesc('id')->get():[];
         foreach($payments as $p){
             $ensure($p->pid);
             if(!$p->voided)$balances[$p->pid]['paid']+=$p->amount;
         }
-        foreach(DB::table('shifts')->when($sid!==null,fn($q)=>$q->where('sid',$sid))->orderByDesc('sid')->cursor() as $row){
+        foreach(Sites::table('shifts')->when($sid!==null,fn($q)=>$q->where('sid',$sid))->orderByDesc('sid')->cursor() as $row){
             $b=json_decode($row->payload,true,512,JSON_THROW_ON_ERROR);
             $d=$b['data'];$s=$d['shift'];
             if($s['deleted'])continue;
@@ -96,13 +97,13 @@ class ConsoleData {
             }
             $shifts[]=$s+['revision'=>$row->revision,'received'=>$row->received,'groups'=>array_values($byMode),'byTank'=>array_values($byTank),'tanks'=>$d['tanks'],'shop'=>$shop,'warnings'=>$b['warnings'],'receipts'=>$d['receipts']];
         }
-        $extra=$shopAccess?DB::table('item_codes')->orderBy('code')->get()->groupBy('item'):[];
-        $items=$shopAccess?DB::table('items')->orderBy('name')->get():[];
+        $extra=$shopAccess?Sites::table('item_codes')->orderBy('code')->get()->groupBy('item'):[];
+        $items=$shopAccess?Sites::table('items')->orderBy('name')->get():[];
         foreach($items as $item){
             $item->codes=$item->barcode===null?[]:[$item->barcode];
             foreach($extra[$item->item]??[] as $row)$item->codes[]=$row->code;
         }
-        return ['me'=>$actor,'site'=>$site,'shifts'=>$shifts,'partners'=>array_values($balances),'review'=>$review,'charges'=>$history,'payments'=>$payments,
-        'catalog'=>$shopAccess?ShopCatalog::latest():null,'items'=>$items,'stock'=>$shopAccess?DB::table('stock_entries')->orderByDesc('date')->orderByDesc('id')->get():[]];
+        return ['sites'=>request()->attributes->get('sites'),'me'=>$actor,'site'=>$site,'shifts'=>$shifts,'partners'=>array_values($balances),'review'=>$review,'charges'=>$history,'payments'=>$payments,
+        'catalog'=>$shopAccess?ShopCatalog::latest():null,'items'=>$items,'stock'=>$shopAccess?Sites::table('stock_entries')->orderByDesc('date')->orderByDesc('id')->get():[]];
     }
 }

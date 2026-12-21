@@ -1,7 +1,7 @@
 <?php
 use Illuminate\Support\Facades\{Route,DB,RateLimiter};
 use Illuminate\Http\Request;
-use App\{ConsoleData,Access};
+use App\{ConsoleData,Access,Audit,Sites};
 
 Route::get('/',function(){
     $csrf=csrf_token();
@@ -42,7 +42,7 @@ Route::middleware([App\Admin::class])->group(function(){
     Route::get('/api/shifts/{sid}/csv',fn(Request $r,int $sid)=>ConsoleData::csv($r->attributes->get('actor'),$sid))
         ->whereNumber('sid')->name('reports.export');
     Route::get('/api/shifts/{sid}',function(Request $r,int $sid){
-        $q=DB::table('shifts')->where('sid',$sid)->first();
+        $q=Sites::table('shifts')->where('sid',$sid)->first();
         abort_unless($q,404);
         if($r->attributes->get('actor')['owner'])return response($q->payload)->header('Content-Type','application/json');
         $data=json_decode($q->payload,true,512,JSON_THROW_ON_ERROR)['data'];
@@ -55,43 +55,70 @@ Route::middleware([App\Admin::class])->group(function(){
         }
         return ['data'=>$out];
     })->whereNumber('sid')->name('shift.details');
-    Route::post('/api/station',function(Request $r){
-        $in=$r->validate(['name'=>'required|string|max:70']);
-        DB::table('stations')->where('id',1)->update(['name'=>trim($in['name'])]);return ['ok'=>true];
-    });
+    Route::get('/api/audit',[Audit::class,'index'])->name('audit.view');
+    Route::post('/api/stations',[Sites::class,'create']);
+    Route::post('/api/station',[Sites::class,'rename']);
     Route::post('/api/link',function(Request $r){
         $id=strtolower($r->validate(['worker'=>'required|regex:/^[0-9a-fA-F]{32}$/D'])['worker']);
         return DB::transaction(function()use($id){
-            $s=DB::table('stations')->lockForUpdate()->find(1);
-            abort_if($s->worker && $s->worker!==$id && $s->seen,409,'Кабинет уже получал данные с другой станции.');
+            DB::table('stations')->where('id',1)->lockForUpdate()->first();
+            $s=DB::table('stations')->lockForUpdate()->find(Sites::id());
+            abort_if(DB::table('stations')->where('worker',$id)->where('id','<>',$s->id)->exists(),409,'Воркер подключён к другой АЗС.');
+            abort_if($s->worker && $s->worker!==$id && $s->seen,409,'Эта АЗС уже получала данные другого воркера.');
             $plain=bin2hex(random_bytes(32));
-            DB::table('stations')->where('id',1)->update(['worker'=>$id,'token'=>hash('sha256',$plain)]);
+            DB::table('stations')->where('id',Sites::id())->update(['worker'=>$id,'token'=>hash('sha256',$plain)]+($s->worker===$id?[]:['writer_seen'=>null]));
+            Audit::record('station',$s->worker===$id?'Замена токена':'Подключение воркера',$s->name,['ID воркера'=>$s->worker],['ID воркера'=>$id],force:true);
             return ['token'=>$plain];
         });
     });
     Route::post('/api/partner',function(Request $r){
         $v=$r->validate(['pid'=>'required|integer|min:1|max:2147483647','name'=>'required|string|max:120','opening'=>'required|integer|between:-100000000000,100000000000']);
-        DB::table('partners')->updateOrInsert(['pid'=>$v['pid']],['name'=>trim($v['name']),'opening'=>$v['opening']]);return ['ok'=>true];
+        return DB::transaction(function()use($v){
+            DB::table('stations')->lockForUpdate()->find(Sites::id());
+            $old=Sites::table('partners')->where('pid',$v['pid'])->first();
+            $name=trim($v['name']);
+            Sites::table('partners')->updateOrInsert(Sites::key()+['pid'=>$v['pid']],['name'=>$name,'opening'=>$v['opening']]);
+            Audit::record('partners',$old?'Изменение контрагента':'Создание карточки','№ '.$v['pid'].' · '.$name,
+                $old?['Название'=>$old->name,'Начальный долг'=>Audit::money($old->opening)]:[],
+                ['Название'=>$name,'Начальный долг'=>Audit::money($v['opening'])]);
+            return ['ok'=>true];
+        });
     })->name('partners.edit');
     Route::post('/api/payment',function(Request $r){
         $v=$r->validate(['pid'=>'required|integer|min:1|max:2147483647','amount'=>'required|integer|min:1|max:100000000000','paid'=>'required|date_format:Y-m-d','note'=>'nullable|string|max:180','request_id'=>'required|uuid']);
         $v['note']=$v['note']??'';
-        DB::table('payments')->insertOrIgnore($v);return ['ok'=>true];
+        return DB::transaction(function()use($v){
+            if(Sites::table('payments')->insertOrIgnore(Sites::key()+$v)){
+                $id=Sites::table('payments')->where('request_id',$v['request_id'])->value('id');
+                Audit::record('payments','Внесение оплаты','Оплата № '.$id.' · контрагент № '.$v['pid'],[],
+                    ['Сумма'=>Audit::money($v['amount']),'Дата'=>$v['paid'],'Основание'=>$v['note']?:null]);
+            }
+            return ['ok'=>true];
+        });
     })->name('payments.add');
     Route::post('/api/payments/{id}/void',function(int $id){
-        DB::table('payments')->where('id',$id)->whereNull('voided')->update(['voided'=>gmdate('c')]);return ['ok'=>true];
+        return DB::transaction(function()use($id){
+            $payment=Sites::table('payments')->lockForUpdate()->find($id);
+            abort_unless($payment,404);
+            if(!$payment->voided){
+                Sites::table('payments')->where('id',$id)->update(['voided'=>gmdate('c')]);
+                Audit::record('payments','Отмена оплаты',"Оплата № $id · контрагент № $payment->pid · ".Audit::money($payment->amount),
+                    ['Статус'=>'Учтена'],['Статус'=>'Отменена']);
+            }
+            return ['ok'=>true];
+        });
     })->whereNumber('id')->name('payments.void');
     Route::post('/api/item',function(Request $r){
         $v=$r->validate(['item'=>'required|integer|min:1|max:2147483647','name'=>'required|string|max:150','price'=>'required|integer|min:0|max:1000000000','barcode'=>'nullable|string|max:64','unit'=>'required|string|max:15']);
         $options=$r->validate(['codes'=>'sometimes|array|list|max:50','codes.*'=>'required|string|max:64',
             'price_type'=>'nullable|integer|between:0,2147483647']);
         return DB::transaction(function()use($v,$options,$r){
-            $station=DB::table('stations')->lockForUpdate()->find(1);
+            $station=DB::table('stations')->lockForUpdate()->find(Sites::id());
             abort_if($station->outbound && !Access::can($r,'topaz.send'),403,'Для сохранения нужна отправка в ТОПАЗ.');
             abort_if((bool)$station->outbound!==$r->boolean('auto'),409,'Режим записи изменился. Обновите страницу.');
             $catalog=App\ShopCatalog::latest();
             $id=(int)$v['item'];
-            $codes=$options['codes']??array_merge([$v['barcode']??''],DB::table('item_codes')->where('item',$id)->pluck('code')->all());
+            $codes=$options['codes']??array_merge([$v['barcode']??''],Sites::table('item_codes')->where('item',$id)->pluck('code')->all());
             $codes=array_values(array_filter(array_map('trim',$codes),'strlen'));
             abort_if(count($codes)!==count(array_unique($codes)),409,'Штрихкод повторяется в карточке.');
             foreach($codes as $code)abort_if(preg_match('/[\x00-\x1f\x7f]/',$code),422);
@@ -105,22 +132,45 @@ Route::middleware([App\Admin::class])->group(function(){
                 }
             }
             foreach(['items'=>'barcode','item_codes'=>'code'] as $table=>$field){
-                $owner=DB::table($table)->where('item','<>',$id)->whereIn($field,$codes)->value('item');
+                $owner=Sites::table($table)->where('item','<>',$id)->whereIn($field,$codes)->value('item');
                 abort_if($owner!==null,409,'Штрихкод уже назначен товару № '.$owner.'.');
             }
             if($station->outbound)App\StationJobs::item($station,$catalog,$v,$codes);
+            $old=Sites::table('items')->where('item',$id)->first();
+            $priorCodes=[];
+            if($old){
+                if($old->barcode!==null)$priorCodes[]=$old->barcode;
+                $priorCodes=array_merge($priorCodes,Sites::table('item_codes')->where('item',$id)->pluck('code')->all());
+                if(!array_key_exists('price_type',$v))$v['price_type']=$old->price_type;
+            }elseif($source=collect($catalog['items']??[])->firstWhere('item',$id)){
+                $priorCodes=$source['codes'];
+                $prices=collect($source['prices']);
+                $type=$v['price_type']??($prices->count()===1?$prices->first()['type']:null);
+                $old=(object)['name'=>$source['name'],'unit'=>$source['unit']??null,'price_type'=>$type,
+                    'price'=>$type===null?null:($prices->firstWhere('type',$type)['price']??null)];
+            }
+            $labels=(array)($catalog['prices']??[]);
+            Audit::record('items',($old?'Изменение товара':'Создание товара').($station->outbound?' · в очереди ТОПАЗа':''),
+                "№ $id · ".$v['name'],Audit::product($old,$priorCodes,$labels),Audit::product((object)$v,$codes,$labels),force:(bool)$station->outbound);
             $v['barcode']=array_shift($codes);
-            DB::table('items')->updateOrInsert(['item'=>$id],$v);
-            DB::table('item_codes')->where('item',$id)->delete();
-            foreach($codes as $code)DB::table('item_codes')->insert(['item'=>$id,'code'=>$code]);
+            Sites::table('items')->updateOrInsert(Sites::key()+['item'=>$id],$v);
+            Sites::table('item_codes')->where('item',$id)->delete();
+            foreach($codes as $code)Sites::table('item_codes')->insert(Sites::key()+['item'=>$id,'code'=>$code]);
             return ['ok'=>true];
         },3);
     })->name('items.edit');
     Route::post('/api/stock',function(Request $r){
         $v=$r->validate(['item'=>'required|integer|min:1|max:2147483647','warehouse'=>'required|integer|min:1|max:2147483647','qty'=>'required|integer|min:1|max:100000000000','kind'=>'required|in:receipt,opening,writeoff','date'=>'required|date_format:Y-m-d','reference'=>'required|string|max:150','request_id'=>'required|uuid']);
-        abort_unless(DB::table('items')->where('item',$v['item'])->exists()
+        abort_unless(Sites::table('items')->where('item',$v['item'])->exists()
             || in_array((int)$v['item'],array_column(App\ShopCatalog::latest()['items']??[],'item'),true),422,'Нет такого товара.');
         if($v['kind']==='writeoff')$v['qty']=-$v['qty'];
-        DB::table('stock_entries')->insertOrIgnore($v);return ['ok'=>true];
+        return DB::transaction(function()use($v){
+            if(Sites::table('stock_entries')->insertOrIgnore(Sites::key()+$v)){
+                $kind=['writeoff'=>'Списание','receipt'=>'Приход','opening'=>'Начальный остаток'][$v['kind']];
+                Audit::record('stock',$kind,'Товар № '.$v['item'].' · склад № '.$v['warehouse'],[],
+                    ['Количество'=>number_format($v['qty']/1000,3,',',' '),'Дата'=>$v['date'],'Основание'=>$v['reference']]);
+            }
+            return ['ok'=>true];
+        });
     })->name('stock.edit');
 });

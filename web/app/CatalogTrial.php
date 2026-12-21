@@ -11,18 +11,19 @@ final class CatalogTrial
         abort_if(RateLimiter::tooManyAttempts($limit,12),429,'Повторите через минуту.');
         RateLimiter::hit($limit,60);
         $cache=Cache::store('file');
-        $old=$r->session()->get('catalog_trial');
+        $old=$r->session()->get('catalog_trial.'.Sites::id());
         if($old)$cache->forget($old);
         $code=bin2hex(random_bytes(10));
         $key='catalog-trial:'.hash('sha256',$code);
         $expires=time()+600;
         abort_unless($cache->put($key,['expires'=>$expires],600),503);
-        $r->session()->put('catalog_trial',$key);
+        $r->session()->put('catalog_trial.'.Sites::id(),$key);
+        Audit::record('station','Выпуск кода для тестовой отправки','Каталог ТОПАЗа',force:true);
         return ['code'=>$code,'expires'=>$expires];
     }
 
     public static function status(Request $r) {
-        $key=$r->session()->get('catalog_trial');
+        $key=$r->session()->get('catalog_trial.'.Sites::id());
         $entry=$key?Cache::store('file')->get($key):null;
         return ['result'=>$entry['result']??null,'waiting'=>isset($entry['expires']) && $entry['expires']>time()];
     }

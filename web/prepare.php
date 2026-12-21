@@ -12,32 +12,68 @@ if(!Schema::hasTable('stations')){
  });
 }
 DB::table('stations')->insertOrIgnore(['id'=>1,'name'=>'АЗС № 1']);
-if(!Schema::hasTable('shifts'))Schema::create('shifts',function(Blueprint $t){
- $t->integer('sid')->primary();$t->bigInteger('revision');$t->string('digest');$t->text('payload');$t->string('received');
-});
-if(!Schema::hasTable('partners'))Schema::create('partners',function(Blueprint $t){
- $t->integer('pid')->primary();$t->string('name');$t->bigInteger('opening')->default(0);
-});
-if(!Schema::hasTable('payments'))Schema::create('payments',function(Blueprint $t){
- $t->id();$t->integer('pid');$t->bigInteger('amount');$t->string('paid');$t->string('note');$t->string('request_id')->unique();$t->string('voided')->nullable();
-});
-if(!Schema::hasTable('items'))Schema::create('items',function(Blueprint $t){
- $t->integer('item')->primary();$t->string('name');$t->string('barcode')->nullable()->unique();$t->bigInteger('price');$t->string('unit');
-});
-if(!Schema::hasColumn('items','price_type'))Schema::table('items',function(Blueprint $t){
- $t->integer('price_type')->nullable();
-});
-if(!Schema::hasTable('item_codes'))Schema::create('item_codes',function(Blueprint $t){
- $t->string('code',64)->primary();$t->integer('item')->index();
-});
-if(!Schema::hasTable('stock_entries'))Schema::create('stock_entries',function(Blueprint $t){
- $t->id();$t->integer('item');$t->integer('warehouse');$t->bigInteger('qty');$t->string('kind');$t->string('reference');$t->string('date');$t->string('request_id')->unique();
-});
-if(!Schema::hasTable('shop_catalogs'))Schema::create('shop_catalogs',function(Blueprint $t){
- $t->integer('id')->primary();$t->bigInteger('revision');$t->string('digest');$t->text('payload');$t->integer('item_count');$t->string('received');
-});
-if(!Schema::hasTable('supplier_bills'))Schema::create('supplier_bills',function(Blueprint $t){
- $t->id();$t->string('identity',64)->unique();$t->text('payload');$t->string('exported')->nullable();
+DB::transaction(function(){
+ // Keep the original station and all business IDs. Scoped uniqueness lets two
+ // independent TOPAZ databases use the same shift, item, barcode or document.
+ $tables=[
+  'shifts'=>['sid',null,function($t){
+   $t->integer('sid');$t->bigInteger('revision');$t->string('digest');$t->text('payload');$t->string('received');
+  }],
+  'partners'=>['pid',null,function($t){
+   $t->integer('pid');$t->string('name');$t->bigInteger('opening')->default(0);
+  }],
+  'payments'=>[null,'request_id',function($t){
+   $t->id();$t->integer('pid');$t->bigInteger('amount');$t->string('paid');$t->string('note');$t->string('request_id');$t->string('voided')->nullable();
+  }],
+  'items'=>['item','barcode',function($t){
+   $t->integer('item');$t->string('name');$t->string('barcode')->nullable();$t->bigInteger('price');$t->string('unit');$t->integer('price_type')->nullable();
+  }],
+  'item_codes'=>['code',null,function($t){
+   $t->string('code',64);$t->integer('item');$t->index(['station_id','item']);
+  }],
+  'stock_entries'=>[null,'request_id',function($t){
+   $t->id();$t->integer('item');$t->integer('warehouse');$t->bigInteger('qty');$t->string('kind');$t->string('reference');$t->string('date');$t->string('request_id');
+  }],
+  'shop_catalogs'=>['id',null,function($t){
+   $t->integer('id');$t->bigInteger('revision');$t->string('digest');$t->text('payload');$t->integer('item_count');$t->string('received');
+  }],
+  'supplier_bills'=>[null,'identity',function($t){
+   $t->id();$t->string('identity',64);$t->text('payload');$t->string('exported')->nullable();
+  }],
+ ];
+ foreach($tables as $table=>[$pk,$unique,$fields]){
+  $exists=Schema::hasTable($table);
+  if($exists && Schema::hasColumn($table,'station_id'))continue;
+  if($exists && $table==='items' && !Schema::hasColumn($table,'price_type'))
+   Schema::table('items',fn($t)=>$t->integer('price_type')->nullable());
+  $keys=function(Blueprint $t)use($pk,$unique){
+   if($pk)$t->primary(['station_id',$pk]);
+   if($unique)$t->unique(['station_id',$unique]);
+  };
+  if($exists && DB::getDriverName()==='pgsql'){
+   Schema::table($table,function(Blueprint $t)use($pk,$unique){
+    $t->foreignId('station_id')->default(1)->constrained('stations');
+    if($pk)$t->dropPrimary();
+    if($unique)$t->dropUnique([$unique]);
+   });
+   Schema::table($table,$keys);
+   DB::statement("ALTER TABLE $table ALTER COLUMN station_id DROP DEFAULT");
+   continue;
+  }
+  // SQLite needs a table rebuild to change a primary key.
+  if($exists)Schema::rename($table,'legacy_'.$table);
+  Schema::create($table,function(Blueprint $t)use($keys,$fields){
+   $t->foreignId('station_id')->constrained('stations');
+   $fields($t);
+   $keys($t);
+  });
+  if($exists){
+   $columns=Schema::getColumnListing('legacy_'.$table);
+   DB::table($table)->insertUsing(['station_id',...$columns],DB::table('legacy_'.$table)->select(DB::raw('1'),...$columns));
+   if(DB::table($table)->count()!==DB::table('legacy_'.$table)->count())throw new RuntimeException('Migration failed');
+   Schema::drop('legacy_'.$table);
+  }
+ }
 });
 if(!Schema::hasColumn('stations','outbound'))Schema::table('stations',function(Blueprint $t){
  $t->boolean('outbound')->default(false);$t->string('writer_seen')->nullable();
@@ -61,11 +97,20 @@ if(!Schema::hasTable('employees'))Schema::create('employees',function(Blueprint 
  $t->foreignId('role_id')->constrained('staff_roles')->restrictOnDelete();
  $t->boolean('active');$t->integer('version')->default(1);$t->text('extra');$t->text('denied');
 });
+if(!Schema::hasColumn('employees','station_ids'))Schema::table('employees',function(Blueprint $t){
+ $t->text('station_ids')->default('[1]');
+});
+if(!Schema::hasTable('audit_events'))Schema::create('audit_events',function(Blueprint $t){
+ $t->id();$t->foreignId('station_id')->nullable()->constrained('stations');
+ $t->bigInteger('created');$t->bigInteger('actor_id');$t->string('actor');$t->string('login');$t->string('role');
+ $t->string('area');$t->string('action');$t->text('subject');$t->text('changes');$t->text('search');
+ $t->index(['station_id','id']);$t->index(['actor_id','id']);
+});
 if(isset($argv[1])){
  $data=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR);
  foreach($data as $s){
   $payload=json_encode($s,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
-  DB::table('shifts')->insertOrIgnore(['sid'=>$s['data']['shift']['id'],'revision'=>0,'digest'=>hash('sha256',$payload),'received'=>gmdate('c'),'payload'=>$payload]);
+  DB::table('shifts')->insertOrIgnore(['station_id'=>1,'sid'=>$s['data']['shift']['id'],'revision'=>0,'digest'=>hash('sha256',$payload),'received'=>gmdate('c'),'payload'=>$payload]);
  }
 }
 echo "OK\n";

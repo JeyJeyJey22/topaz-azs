@@ -4,7 +4,8 @@ import {LayoutDashboard,CalendarDays,Warehouse,Fuel,Store,Users,Settings,Chevron
 import './styles.css'
 import Bills from './Bills'
 import {Staff,PasswordForm} from './Staff'
-import {UserCog,KeyRound} from 'lucide-react'
+import Audit from './Audit'
+import {UserCog,KeyRound,History} from 'lucide-react'
 import {RetailEditor,Scanner,RetailStatus} from './Retail'
 const fmt=(n,min=2)=>Number(n||0).toLocaleString('ru-RU',{minimumFractionDigits:min,maximumFractionDigits:min})
 const rub=n=>fmt(n/100)+' ₽',lit=n=>fmt(n/100)+' л',sum=(a,k)=>a.reduce((s,i)=>s+Number(i[k]||0),0)
@@ -13,8 +14,13 @@ const time=v=>v?new Date(v).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 const titleFuel=x=>x?.replace(/^Аи-?(\d+)/i,'АИ-$1')||'Не указано'
 let csrf=document.querySelector('meta[name=csrf-token]').content
+const selectedSite=new URLSearchParams(location.search).get('station')
+const stationHeaders=selectedSite?{'X-Station-Id':selectedSite}:{}
+function switchSite(id,page=location.hash){
+ location.assign('?station='+id+page)
+}
 async function api(url,body,file=false){
- const res=await fetch(url,{method:body?'POST':'GET',headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':csrf},body:body?JSON.stringify(body):undefined,cache:'no-store'})
+ const res=await fetch(url,{method:body?'POST':'GET',headers:{...stationHeaders,'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':csrf},body:body?JSON.stringify(body):undefined,cache:'no-store'})
  if(file&&res.ok&&res.headers.get('Content-Type')?.startsWith('application/xml'))return res.blob()
  if(file&&res.ok)throw Error('Не получен XML. Проверьте вход в кабинет.')
  let data=await res.json().catch(()=>({}))
@@ -26,7 +32,7 @@ async function api(url,body,file=false){
  if(data.csrf)csrf=data.csrf
  return data
 }
-const pages=[['overview','Обзор',LayoutDashboard],['shifts','Смены',CalendarDays],['fuel','Топливо',Fuel],['shop','Магазин',Store],['partners','Контрагенты',Users],['staff','Сотрудники',UserCog],['settings','Настройки',Settings]]
+const pages=[['overview','Обзор',LayoutDashboard],['shifts','Смены',CalendarDays],['fuel','Топливо',Fuel],['shop','Магазин',Store],['partners','Контрагенты',Users],['staff','Сотрудники',UserCog],['audit','Журнал действий',History],['settings','Настройки',Settings]]
 const tones=['#167c61','#68bfa6','#ecae49','#6c93d2','#adbdc5']
 const moneyKeys={101:3,103:1,104:2,105:0}
 const reason={summary:'В сводке нет ID контрагентов',agent_only:'Есть только привязка агента',missing_partner:'Не указан контрагент',partner_conflict:'Конфликт контрагентов',shift_not_final:'Смена не завершена',check_order:'Проверить заказ',check_debt_register:'Сверить регистр долгов',check_fuel_link:'Проверить движение топлива',mode_mismatch:'Способ оплаты изменился',matched:'Сверено'}
@@ -53,7 +59,7 @@ function Dialog({close,title,children,wide=false}){
  return <dialog className={wide?"staff-dialog":""} ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><div className="inside"><div className="panel-title"><h2>{title}</h2><button aria-label="Закрыть" onClick={close}><X/></button></div>{children}</div></dialog>
 }
 async function exportShift(s){
- const response=await fetch('/api/shifts/'+s.id+'/csv',{cache:'no-store',headers:{Accept:'text/csv'}})
+ const response=await fetch('/api/shifts/'+s.id+'/csv',{cache:'no-store',headers:{...stationHeaders,Accept:'text/csv'}})
  if(!response.ok||!response.headers.get('Content-Type')?.startsWith('text/csv')){
    alert('Не удалось скачать смену. Проверьте права доступа и обновите страницу.')
    return
@@ -255,17 +261,26 @@ function WritePanel({c}){
   ])}/>
  </Panel>
 }
+function SiteList({c}){
+ return <div className="site-list">
+  {c.db.sites.map(s=><button type="button" key={s.id} className={s.id===c.db.site.id?'selected':''}
+    onClick={()=>s.id===c.db.site.id?c.open(null):switchSite(s.id)}>
+   <Fuel/><span>{s.name}</span>{s.id===c.db.site.id?<Check/>:<ChevronRight/>}
+  </button>)}
+  {c.db.me.owner&&<button type="button" className="link" onClick={()=>c.open({type:'stations'})}><Plus/>Добавить АЗС</button>}
+ </div>
+}
 function SettingsPage({c}){
  const site=c.db.site
  if(!c.db.me.owner)return <WritePanel c={c}/>
- return <><Panel title="Станция" action={<button className="outlined" onClick={()=>c.open({type:'station',row:site})}><Pencil/>Изменить</button>}><div className="settings"><b>{site.name}</b></div></Panel>
+ return <><Panel title="Мои АЗС" action={<button className="outlined" onClick={()=>c.open({type:'station',row:site})}><Pencil/>Переименовать текущую</button>}><SiteList c={c}/></Panel>
  <WritePanel c={c}/>
  <CatalogTrial/>
  <Panel title="Воркер ТОПАЗа" action={<Badge type={site.seen?'ok':'warn'}>{site.seen?'Данные получены':site.worker?'Ожидает отправки':'Не подключён'}</Badge>}>
  <div className="settings"><p>ID станции <b>{site.worker||'не назначен'}</b></p><p>Последний пакет <b>{site.seen?date(site.seen)+' · '+time(site.seen):'ещё не получен'}</b></p>
  <p>Каталог магазина <b>{c.db.catalog?date(c.db.catalog.received)+' · '+time(c.db.catalog.received)+' · карточек '+c.db.catalog.items.length:'ещё не получен'}</b></p>
  <p>Адрес API <code>{location.origin}</code></p>
- <ol><li>Установите воркер 0.3.1 на компьютере АЗС. В архиве запустите <code>Connect.cmd</code> от администратора и скопируйте ID станции.</li><li>Укажите этот ID при выпуске токена. Сохраните токен сразу после создания.</li><li>В окне подключения подтвердите адрес API, введите токен и YES. Воркер отправит смены и каталог. Магазин обновляется каждые пять минут.</li></ol>
+ <ol><li>Установите воркер 0.3.2 на компьютере АЗС. В архиве запустите <code>Connect.cmd</code> от администратора и скопируйте ID станции.</li><li>Укажите этот ID при выпуске токена. Сохраните токен сразу после создания.</li><li>В окне подключения подтвердите адрес API, введите токен и YES. Воркер отправит смены и каталог. Магазин обновляется каждые пять минут.</li></ol>
  <button className="primary" onClick={()=>c.open({type:'link',row:site})}>{site.worker?'Заменить токен':'Подключить воркер'}</button></div>
  </Panel></>
 }
@@ -273,9 +288,9 @@ const fields={
  partner:[['pid','ID контрагента в ТОПАЗе','id'],['name','Название'],['opening','Начальный долг, ₽','signed']],
  payment:[['paid','Дата платежа','date'],['amount','Сумма, ₽','money'],['note','Номер документа или комментарий','optional']],
  stock:[['kind','Операция','kind'],['item','Товар','goods'],['warehouse','ID склада','id'],['date','Дата','date'],['qty','Количество','qty'],['reference','Основание']],
- station:[['name','Название станции']],link:[['worker','ID станции из воркера','worker']]
+ stations:[['name','Название новой АЗС']],station:[['name','Название станции']],link:[['worker','ID станции из воркера','worker']]
 }
-const names={partner:'Контрагент',payment:'Внести оплату',stock:'Складское движение',station:'Название станции',link:'Токен воркера',payments:'Способы оплаты',void:'Отменить погашение?'}
+const names={partner:'Контрагент',payment:'Внести оплату',stock:'Складское движение',stations:'Добавить АЗС',station:'Название станции',link:'Токен воркера',payments:'Способы оплаты',void:'Отменить погашение?'}
 function Editor({c}){
  const {type,row={}}=c.modal
  const [busy,set]=useState(false),[error,err]=useState(''),[token,secret]=useState(''),[copied,copy]=useState(false)
@@ -290,6 +305,7 @@ function Editor({c}){
    if(['payment','stock'].includes(type))body.request_id=key
    for(let k of ['opening','amount','price','qty'])if(body[k]!=null)body[k]=Math.round(Number(body[k].replace(',','.'))*(k==='qty'?1000:100))
    let res=await api('/api/'+(type==='void'?'payments/'+row.id+'/void':type),body)
+   if(type==='stations'){switchSite(res.id,'#settings');return}
    if(res.token)secret(res.token);else close()
    await c.reload()
   }catch(x){err(x.message)}finally{set(false)}
@@ -297,7 +313,7 @@ function Editor({c}){
  return <Dialog close={close} title={names[type]}>
  {type==='payments'?<><DataTable heads={['Оплата','Заказы','Литры','Сумма']} rows={c.s.groups.map(g=>[g.name,g.count,fmt(g.volume/100),rub(g.amount)])}/><p className="note">По ведомости и «Без чека» учитываются отдельно. Здесь показана стоимость отпуска по заказам.</p></>
  :token?<><p>Скопируйте токен сейчас. Повторно посмотреть его нельзя.</p><code className="token">{token}</code><button className="primary" onClick={async()=>{try{await navigator.clipboard.writeText(token);copy(true)}catch{err('Выделите токен и скопируйте вручную')}}}>{copied?<Check/>:<Copy/>}{copied?'Скопировано':'Скопировать'}</button>{error}</>
- :<form onSubmit={submit}>{type==='payment'&&<b>{row.name}</b>}{type==='void'&&<p>{party(c.db,row.pid)} · {rub(row.amount)}. Баланс пересчитается, запись сохранится в истории.</p>}{type==='link'&&row.worker&&<p>Прежний токен перестанет работать. Обновите токен на станции.</p>}
+ :<form onSubmit={submit}>{type==='stations'&&<p>Откроются настройки новой станции. Подключите её воркер и назначьте сотрудникам доступ.</p>}{type==='payment'&&<b>{row.name}</b>}{type==='void'&&<p>{party(c.db,row.pid)} · {rub(row.amount)}. Баланс пересчитается, запись сохранится в истории.</p>}{type==='link'&&row.worker&&<p>Прежний токен перестанет работать. Обновите токен на станции.</p>}
  {fields[type]?.map(([k,label,t])=><label key={k}>{label}
  {t==='kind'?<select name={k}>{Object.entries(stockKind).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select>:t==='goods'?<select name={k}>{c.db.goods.map(i=><option key={i.item} value={i.item}>{i.name} · № {i.item}</option>)}</select>:
  <input name={k} required={t!=='optional'} type={t==='date'?'date':'text'} readOnly={!!row[k]&&['pid','item'].includes(k)} inputMode={['money','signed','qty','id'].includes(t)?'decimal':undefined} pattern={t==='id'?'[1-9][0-9]*':t==='money'?'[0-9]+([.,][0-9]{1,2})?':t==='signed'?'-?[0-9]+([.,][0-9]{1,2})?':t==='qty'?'[0-9]+([.,][0-9]{1,3})?':t==='worker'?'[a-fA-F0-9]{32}':undefined} defaultValue={defaults[k]!=null&&['money','signed'].includes(t)?defaults[k]/100:defaults[k]??''}/>}</label>)}
@@ -311,16 +327,17 @@ function App(){
    if(manual)load(true)
    try{
      const data=await api('/api/dashboard')
+     stationHeaders['X-Station-Id']=String(data.site.id)
      data.goods=[...new Map([...(data.catalog?.items||[]),...data.items].map(x=>[x.item,x])).values()].filter(x=>x.item>0).sort((a,b)=>a.name.localeCompare(b.name,'ru'))
      dbSet(data);set('')
-   }catch(e){if(e.status===401){open(null);show(null);choose(undefined);toggle(false);dbSet(null)}else set(e.message)}finally{if(manual)setTimeout(()=>load(false),400)}
+   }catch(e){if(e.status===401){open(null);show(null);choose(undefined);toggle(false);dbSet(null)}else if(e.status===403&&selectedSite){location.replace('/'+location.hash)}else set(e.message)}finally{if(manual)setTimeout(()=>load(false),400)}
  }
  useEffect(()=>{reload();let change=()=>nav(location.hash.slice(1)||'overview');window.addEventListener('hashchange',change)
  let interval=setInterval(()=>{if(!document.hidden&&db)reload()},30000)
  return ()=>{clearInterval(interval);window.removeEventListener('hashchange',change)}},[!!db])
  const can=right=>!!db?.me?.rights.includes(right)
  const owner=!!db?.me?.owner
- const allowed={overview:can('reports.view'),shifts:can('reports.view'),fuel:can('fuel.view'),shop:can('shop.view'),partners:can('partners.view'),staff:owner,settings:owner||can('topaz.manage')}
+ const allowed={overview:can('reports.view'),shifts:can('reports.view'),fuel:can('fuel.view'),shop:can('shop.view'),partners:can('partners.view'),staff:owner,audit:can('audit.view'),settings:owner||can('topaz.manage')}
  const visible=pages.filter(([p])=>allowed[p]===true)
  const page=allowed[requested]===true?requested:visible[0]?.[0]||'none'
  const s=db?.shifts.find(x=>x.id===id)||db?.shifts[0]
@@ -338,11 +355,11 @@ function App(){
  <div className="bottom">{owner&&<button className="connection" onClick={()=>go('settings')}><Radio/><span>Воркер ТОПАЗа<small><i className={db.site.seen?'green':''}/>{db.site.seen?'Пакет '+date(db.site.seen):db.site.worker?'Ожидание данных':'Не подключён'}</small></span><ChevronRight/></button>}
  {!owner&&<button className="link own-password" onClick={()=>open({type:'password'})}><KeyRound/>Сменить пароль</button>}
  <div className="account"><div className="avatar">{db.me.name[0].toUpperCase()}</div><span>{db.me.name}<small>{db.me.role}</small></span><button aria-label="Выйти" title="Выйти" onClick={async()=>{await api('/logout',{});location.reload()}}><LogOut/></button></div></div></aside>
- <div className="body"><header><button className="burger" aria-label="Меню" onClick={()=>toggle(true)}><Menu/></button><button className="station" disabled={!allowed.settings} onClick={()=>go('settings')}><Fuel/>{db.site.name}{allowed.settings&&<ChevronDown/>}</button>
- <div className="status">{['staff','settings','partners','none'].includes(page)?null:page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
+ <div className="body"><header><button className="burger" aria-label="Меню" onClick={()=>toggle(true)}><Menu/></button><button className="station" disabled={!owner&&db.sites.length===1} onClick={()=>open({type:'choose-site'})}><Fuel/><span>{db.site.name}</span>{(owner||db.sites.length>1)&&<ChevronDown/>}</button>
+ <div className="status">{['staff','audit','settings','partners','none'].includes(page)?null:page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
  <main><div className="heading"><h1>{title}</h1>{['overview','fuel'].includes(page)&&<ShiftNav c={c}/>}</div>
  {error&&<p role="alert">{error}</p>}
- {page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>
- {modal?.type==='password'?<PasswordForm api={api} Dialog={Dialog} close={()=>open(null)}/>:modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
+ {page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='audit'?<Audit {...{db,api,Panel}}/>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>
+ {modal?.type==='choose-site'?<Dialog title="Выберите АЗС" close={()=>open(null)}><SiteList c={c}/></Dialog>:modal?.type==='password'?<PasswordForm api={api} Dialog={Dialog} close={()=>open(null)}/>:modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

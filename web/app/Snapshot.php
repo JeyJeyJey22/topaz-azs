@@ -68,20 +68,18 @@ class Snapshot
         $raw=$r->getContent();
         abort_if(strlen($raw)>8*1024*1024,413);
         $digest=hash('sha256',$raw);
-        $token=hash('sha256',$r->bearerToken()??'');
-        $auth=fn($s)=>$s && $s->worker===$station && $s->token && hash_equals($s->token,$token);
-        abort_unless($auth(DB::table('stations')->find(1)),401);
+        Sites::authenticate($r,$station);
         $body=json_decode($raw,true);
         self::check(is_array($body));
         self::validate($body,$station,(int)$sid);
-        DB::transaction(function()use($auth,$sid,$rev,$digest,$raw){
-            abort_unless($auth(DB::table('stations')->lockForUpdate()->find(1)),401);
-            $row=DB::table('shifts')->where('sid',$sid)->first();
+        DB::transaction(function()use($r,$station,$sid,$rev,$digest,$raw){
+            Sites::authenticate($r,$station,true);
+            $row=Sites::table('shifts')->where('sid',$sid)->first();
             abort_if($row && $row->revision==(int)$rev && !hash_equals($row->digest,$digest),409);
             if(!$row||$row->revision<(int)$rev){
-                DB::table('shifts')->updateOrInsert(['sid'=>(int)$sid],['revision'=>(int)$rev,'digest'=>$digest,'payload'=>$raw,'received'=>gmdate('c')]);
+                Sites::table('shifts')->updateOrInsert(Sites::key()+['sid'=>(int)$sid],['revision'=>(int)$rev,'digest'=>$digest,'payload'=>$raw,'received'=>gmdate('c')]);
             }
-            DB::table('stations')->where('id',1)->update(['seen'=>gmdate('c')]);
+            DB::table('stations')->where('id',Sites::id())->update(['seen'=>gmdate('c')]);
         },3);
         return response('',204)->header('X-Ack-Key',$key);
     }

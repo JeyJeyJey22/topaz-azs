@@ -98,30 +98,28 @@ final class ShopCatalog
         $key="$station-catalog-$rev";
         abort_unless(preg_match('/^[1-9]\d{0,16}$/D',$rev) && $r->header('Idempotency-Key')===$key,400);
         abort_unless($r->isJson(),415);
-        $token=hash('sha256',$r->bearerToken()??'');
-        $auth=fn($s)=>$s && $s->worker===$station && $s->token && hash_equals($s->token,$token);
-        abort_unless($auth(DB::table('stations')->find(1)),401);
+        Sites::authenticate($r,$station);
         $raw=$r->getContent();
         abort_if(strlen($raw)>8*1024*1024,413);
         $digest=hash('sha256',$raw);
         $catalog=self::normalize(json_decode($raw,true,16),$station);
         $payload=json_encode($catalog,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
-        DB::transaction(function()use($auth,$rev,$digest,$payload,$catalog){
-            abort_unless($auth(DB::table('stations')->lockForUpdate()->find(1)),401);
-            $row=DB::table('shop_catalogs')->find(1);
+        DB::transaction(function()use($r,$station,$rev,$digest,$payload,$catalog){
+            Sites::authenticate($r,$station,true);
+            $row=Sites::table('shop_catalogs')->find(1);
             abort_if($row && ($row->revision>(int)$rev || ($row->revision==(int)$rev && !hash_equals($row->digest,$digest))),409);
             if($row && $row->revision==(int)$rev)return;
             abort_if($row && $row->item_count>0 && !$catalog['items'],422,'Пустой каталог требует проверки.');
             $now=gmdate('c');
-            DB::table('shop_catalogs')->updateOrInsert(['id'=>1],['revision'=>(int)$rev,'digest'=>$digest,
+            Sites::table('shop_catalogs')->updateOrInsert(Sites::key()+['id'=>1],['revision'=>(int)$rev,'digest'=>$digest,
                 'payload'=>$payload,'item_count'=>count($catalog['items']),'received'=>$now]);
-            DB::table('stations')->where('id',1)->update(['seen'=>$now]);
+            DB::table('stations')->where('id',Sites::id())->update(['seen'=>$now]);
         },3);
         return response('',204)->header('X-Ack-Key',$key);
     }
 
     public static function latest():?array {
-        $row=DB::table('shop_catalogs')->find(1);
+        $row=Sites::table('shop_catalogs')->find(1);
         if(!$row)return null;
         return json_decode($row->payload,true,16,JSON_THROW_ON_ERROR)+['received'=>$row->received];
     }

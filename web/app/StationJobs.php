@@ -6,23 +6,16 @@ use Illuminate\Support\Str;
 
 final class StationJobs
 {
-    private static function station(Request $r,string $station)
-    {
-        $site=DB::table('stations')->lockForUpdate()->find(1);
-        abort_unless($site && $site->worker===$station && $site->token &&
-            hash_equals($site->token,hash('sha256',$r->bearerToken()??'')),401);
-        return $site;
-    }
-
     public function toggle(Request $r)
     {
         $r->validate(['enabled'=>'required|boolean']);
         return DB::transaction(function()use($r){
-            $site=DB::table('stations')->lockForUpdate()->find(1);
+            $site=DB::table('stations')->lockForUpdate()->find(Sites::id());
             $enabled=$r->boolean('enabled');
             abort_if($enabled && (!$site->worker || !$site->seen || !$site->writer_seen ||
                 strtotime($site->writer_seen)<time()-180),409,'Нет свежего сигнала от модуля записи. Проверьте настройку на станции.');
-            DB::table('stations')->where('id',1)->update(['outbound'=>$enabled]);
+            DB::table('stations')->where('id',Sites::id())->update(['outbound'=>$enabled]);
+            Audit::record('station','Запись в ТОПАЗ',$site->name,['Режим'=>$site->outbound?'Включена':'Выключена'],['Режим'=>$enabled?'Включена':'Выключена']);
             return ['ok'=>true];
         });
     }
@@ -57,8 +50,8 @@ final class StationJobs
     public function poll(Request $r,string $station)
     {
         return DB::transaction(function()use($r,$station){
-            $site=self::station($r,$station);
-            DB::table('stations')->where('id',1)->update(['writer_seen'=>gmdate('c')]);
+            $site=Sites::authenticate($r,$station,true);
+            DB::table('stations')->where('id',Sites::id())->update(['writer_seen'=>gmdate('c')]);
             if(!$site->outbound)return response('',204);
             $row=DB::table('station_jobs')->where('worker',$station)->whereIn('status',['queued','sending'])->orderBy('id')->first();
             if(!$row)return response('',204);
@@ -72,7 +65,7 @@ final class StationJobs
     public function ack(Request $r,string $station,string $job)
     {
         return DB::transaction(function()use($r,$station,$job){
-            self::station($r,$station);
+            Sites::authenticate($r,$station,true);
             $v=$r->validate(['status'=>'required|in:done,failed','result'=>'required|string|max:230']);
             $row=DB::table('station_jobs')->where(['worker'=>$station,'job'=>$job])->first();
             abort_unless($row,404);
@@ -85,12 +78,13 @@ final class StationJobs
     public function retry(string $job)
     {
         return DB::transaction(function()use($job){
-            $site=DB::table('stations')->lockForUpdate()->find(1);
+            $site=DB::table('stations')->lockForUpdate()->find(Sites::id());
             $row=DB::table('station_jobs')->where(['worker'=>$site->worker,'job'=>$job])->first();
             abort_unless($site->outbound && $row && $row->status==='failed',409,'Повтор недоступен.');
-            abort_if(DB::table('station_jobs')->where(['kind'=>$row->kind,'target'=>$row->target])->where('id','>',$row->id)->exists(),
+            abort_if(DB::table('station_jobs')->where(['worker'=>$site->worker,'kind'=>$row->kind,'target'=>$row->target])->where('id','>',$row->id)->exists(),
                 409,'Уже есть более новое изменение.');
             DB::table('station_jobs')->where('job',$job)->update(['status'=>'queued','result'=>null]);
+            Audit::record('station','Повтор задания',($row->kind==='bill'?'Накладная':'Товар')." № $row->target · $job",['Статус'=>'Ошибка'],['Статус'=>'В очереди']);
             return ['ok'=>true];
         });
     }

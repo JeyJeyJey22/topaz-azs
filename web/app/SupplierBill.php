@@ -8,8 +8,8 @@ final class SupplierBill
 {
     public function index()
     {
-        $statuses=DB::table('station_jobs')->where('kind','bill')->pluck('status','target');
-        return response()->json(DB::table('supplier_bills')->orderByDesc('id')->get()->map(
+        $statuses=DB::table('station_jobs')->where('worker',DB::table('stations')->where('id',Sites::id())->value('worker'))->where('kind','bill')->pluck('status','target');
+        return response()->json(Sites::table('supplier_bills')->orderByDesc('id')->get()->map(
             fn($r)=>['id'=>$r->id,'exported'=>$r->exported,'delivery'=>$statuses[$r->id]??null]+json_decode($r->payload,true,16,JSON_THROW_ON_ERROR)
         ))->header('Cache-Control','private,no-store');
     }
@@ -49,16 +49,20 @@ final class SupplierBill
         $number=ctype_digit($bill['number'])?ltrim($bill['number'],'0'):$bill['number'];
         $key=hash('sha256',mb_strtolower(json_encode([$bill['partner'],$bill['date'],$number],JSON_UNESCAPED_UNICODE)));
         return DB::transaction(function()use($bill,$key,$request){
-        $site=DB::table('stations')->lockForUpdate()->find(1);
+        $site=DB::table('stations')->lockForUpdate()->find(Sites::id());
         abort_if($site->outbound && !Access::can($request,'topaz.send'),403,'Для сохранения нужна отправка в ТОПАЗ.');
         abort_if((bool)$site->outbound!==$request->boolean('auto'),409,'Режим записи изменился. Обновите страницу.');
         $bill['within']=(bool)$bill['within'];
-        $inserted=DB::table('supplier_bills')->insertOrIgnore([
+        $inserted=Sites::table('supplier_bills')->insertOrIgnore(Sites::key()+[
             'identity'=>$key,'payload'=>json_encode($bill,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)
         ]);
         abort_unless($inserted,409,'Накладная этого поставщика с таким номером и датой уже есть в журнале.');
-        $id=DB::table('supplier_bills')->where('identity',$key)->value('id');
+        $id=Sites::table('supplier_bills')->where('identity',$key)->value('id');
         if($site->outbound)StationJobs::queue($site,'bill',$id,$bill);
+        $fields=['Дата'=>$bill['date'],'Поставщик'=>$bill['supplier'],'Контрагент'=>$bill['partner'],'Склад'=>$bill['storage'],
+            'Сумма'=>$bill['sum'].' ₽','Отправка'=>$site->outbound?'В очереди':'В кабинете'];
+        foreach($bill['lines'] as $i=>$line)$fields[($i+1).'. '.$line['name'].' № '.$line['item']]=$line['qty'].' × '.$line['price'].' ₽ = '.$line['total'].' ₽';
+        Audit::record('bills','Создание накладной','№ '.$bill['number'].' · '.$bill['supplier'],[],$fields);
         return ['ok'=>true];
         });
     }
@@ -106,12 +110,13 @@ final class SupplierBill
     public function download(Request $request,int $id)
     {
         return DB::transaction(function()use($id,$request){
-            $row=DB::table('supplier_bills')->lockForUpdate()->find($id);
+            $row=Sites::table('supplier_bills')->lockForUpdate()->find($id);
             abort_unless($row,404);
             abort_if(DB::table('station_jobs')->where(['kind'=>'bill','target'=>$id])->exists(),409,'Накладная передана в очередь. Повторный импорт запрещён.');
             abort_if($row->exported && !$request->boolean('repeat'),409,'Файл уже выдавался. Обновите журнал и проверьте импорт.');
             $xml=self::xml(json_decode($row->payload,true,16,JSON_THROW_ON_ERROR));
-            DB::table('supplier_bills')->where('id',$id)->update(['exported'=>gmdate('c')]);
+            Sites::table('supplier_bills')->where('id',$id)->update(['exported'=>gmdate('c')]);
+            Audit::record('bills',$row->exported?'Повторная выгрузка XML':'Выгрузка XML','Накладная № '.json_decode($row->payload,true)['number']." · ID $id",force:true);
             return response($xml)->header('Content-Type','application/xml; charset=windows-1251')
                 ->header('Content-Disposition',"attachment; filename=InBill-$id.xml")->header('Cache-Control','private,no-store');
         });

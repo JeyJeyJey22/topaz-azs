@@ -40,7 +40,8 @@ function StaffForm({api,Dialog,model,edit,close,saved}){
   e.preventDefault()
   const form=new FormData(e.currentTarget)
   const data={name:form.get('name').trim(),rights}
-  if(person)Object.assign(data,{login:form.get('login').trim(),active:form.has('enabled'),role_id:roleId,password:form.get('password')||null})
+  if(person)Object.assign(data,{station_ids:form.getAll('station').map(Number),login:form.get('login').trim(),active:form.has('enabled'),role_id:roleId,password:form.get('password')||null})
+  if(person&&!data.station_ids.length){fail('Выберите хотя бы одну АЗС.');return}
   lock(true);fail('')
   try{
    await api('/api/'+(person?'employees':'roles')+(row?'/'+row.id:''),data)
@@ -56,6 +57,11 @@ function StaffForm({api,Dialog,model,edit,close,saved}){
    <label>Роль<select value={roleId} onChange={e=>{const id=Number(e.target.value);choose(id);set(roles.find(r=>r.id===id).rights)}}>
     {roles.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
    </select></label>
+   <fieldset className="site-access"><legend>Доступные АЗС</legend>
+    {model.sites.map(site=><label key={site.id} className="staff-enabled">
+     <input type="checkbox" name="station" value={site.id} defaultChecked={(row?.station_ids||[model.current]).includes(site.id)}/>{site.name}
+    </label>)}
+   </fieldset>
    <label className="staff-enabled"><input type="checkbox" name="enabled" defaultChecked={row?.active??true}/>Разрешить вход в кабинет</label>
   </>}
   <div>
@@ -96,7 +102,7 @@ export function Staff({api,Panel,Dialog,Tabs,Badge,SearchBox}){
   {note&&<div role="status" className="staff-status"><Check/>{note}</div>}
   {users?<Panel title="Доступ в кабинет" cls="staff-panel" action={<SearchBox q={query} set={search}/>}>
    {members.map(e=><div className="staff-row" key={e.id}>
-    <div className="staff-who"><div className="avatar">{e.name[0].toUpperCase()}</div><div><b>{e.name}</b><small>{e.login}</small></div></div>
+    <div className="staff-who"><div className="avatar">{e.name[0].toUpperCase()}</div><div><b>{e.name}</b><small>{e.login}</small><small>{e.id?model.sites.filter(s=>e.station_ids.includes(s.id)).map(s=>s.name).join(', '):'Все АЗС'}</small></div></div>
     <div>{e.role}{!!(e.extra?.length||e.denied?.length)&&<small>Личные права</small>}</div>
     <Badge type={e.active?'ok':'warn'}>{e.active?'Активен':'Заблокирован'}</Badge>
     {e.id?<button className="outlined" onClick={()=>open({kind:'employee',row:e})}><Pencil/>Изменить</button>:<small><LockKeyhole/>Полный доступ</small>}

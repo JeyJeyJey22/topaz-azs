@@ -17,6 +17,7 @@ class Admin {
             };
             abort_unless($allowed,403,'У вас нет прав на это действие.');
         }
+        Sites::select($request,$actor);
         return $next($request)->header('Cache-Control','private, no-store');
     }
 }
