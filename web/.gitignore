@@ -1,0 +1,11 @@
+/.env*
+!.env.example
+/bootstrap/cache/*
+/storage/
+/vendor/
+/node_modules/
+/database/*.sqlite*
+/public/app.*
+/public/*.woff2
+/.taste-skill/
+/tests/*.png

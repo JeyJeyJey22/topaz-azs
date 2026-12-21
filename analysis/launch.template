@@ -1,0 +1,46 @@
+Сверка одной закрытой смены ТОПАЗ-АЗС
+
+Распакуйте архив на ПК АЗС в отдельную папку, доступную для записи.
+Откройте её в Проводнике, в адресной строке введите powershell и нажмите Enter.
+Вставьте весь блок от & { до последней } включительно. Устанавливать программы
+и менять политику запуска скриптов не нужно. Путь к базе взят из ConnectionInfo.ini
+на вашем скриншоте. Используйте разрешённую учётную запись с правом чтения.
+Вводите логин и пароль только в локальном окне. На станции с большой базой
+первый запуск лучше выполнить при низкой нагрузке или на тестовом стенде.
+
+& {
+    $ErrorActionPreference = 'Stop'
+    $isql = 'C:\Program Files (x86)\Firebird\Firebird_2_5\bin\isql.exe'
+    $db = 'localhost:C:\Program Files (x86)\TopazAZS-3.15.19.11369\TopazAZS.fdb'
+    $sql = (Resolve-Path -LiteralPath '.\Shift.sql').Path
+    if (!(Test-Path -LiteralPath $isql)) { throw 'Проверьте путь к isql.exe' }
+    if ((Get-FileHash -LiteralPath $sql -Algorithm SHA256).Hash -ne 'SQLHASH') { throw 'Проверьте Shift.sql. Содержимое отличается от исходного.' }
+    $out = Join-Path (Get-Location).Path ('shift-check-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.txt')
+    if (Test-Path -LiteralPath $out) { throw 'Файл уже существует' }
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $isql
+    $info.WorkingDirectory = [IO.Path]::GetDirectoryName($isql)
+    $info.UseShellExecute = $false
+    $info.Arguments = '-bail -q -ch UTF8 -i "' + $sql + '" -o "' + $out + '" "' + $db + '"'
+    $cred = Get-Credential -Message 'Firebird'
+    if (!$cred) { return }
+    try {
+        $info.EnvironmentVariables['ISC_USER'] = $cred.UserName
+        $info.EnvironmentVariables['ISC_PASSWORD'] = $cred.GetNetworkCredential().Password
+        $proc = [Diagnostics.Process]::Start($info)
+    } finally {
+        $info.EnvironmentVariables.Remove('ISC_PASSWORD')
+        $cred = $null
+    }
+    $proc.WaitForExit()
+    if ($proc.ExitCode -ne 0 -or !(Test-Path -LiteralPath $out) -or !(Select-String -LiteralPath $out -SimpleMatch 'SHIFT_CHECK_COMPLETE' -Quiet)) { throw 'Отчёт не завершён. Проверьте сообщение Firebird.' }
+    if (!(Select-String -LiteralPath $out -SimpleMatch 'PICKED_SESSION_ID' -Quiet)) { throw 'Не найдена подходящая закрытая смена. Нужно проверить условия отбора.' }
+    Write-Host "Отчёт готов. Проверьте номер смены и даты в файле $out"
+}
+
+После завершения откройте shift-check-*.txt и сверьте SHIFT_NUMBER, SHIFT_START,
+SHIFT_END с отчётом ТОПАЗа. При существенном расхождении дат или ненулевом
+FAULT_FLAG отметьте это. Файл содержит объёмы и суммы. Отправляйте только
+после просмотра. Номера карт, номера чеков, имена кассиров, пароли и отдельные
+позиции чеков запрос не выбирает. Для сверки достаточно этого файла и итогов
+по магазину и по маркам топлива за ту же смену. Полная база не нужна.

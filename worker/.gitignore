@@ -1,0 +1,6 @@
+obj/
+bin/
+*.db*
+*.dpapi
+*.log
+report*.txt

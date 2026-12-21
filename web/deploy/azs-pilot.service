@@ -1,0 +1,15 @@
+[Unit]
+Description=Station console isolated PHP-FPM
+After=network.target postgresql.service
+[Service]
+Type=simple
+RuntimeDirectory=azs-pilot
+ExecStart=/opt/php82/sbin/php-fpm -F -y /srv/azs-pilot/fpm.conf
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+[Install]
+WantedBy=multi-user.target
