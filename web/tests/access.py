@@ -75,7 +75,8 @@ s.login(staff['login'],pw,401)
 a.req('employees/'+str(uid),dict(updated,rights=['fuel.view'],password=staff['password']))
 s.login(staff['login'],staff['password'])
 assert set(s.req('shifts/10001')['data'])=={'fuel'}
-assert 'agentPartnerId' not in s.req('shifts/10001')['data']['fuel'][0]
+fuel_row=s.req('shifts/10001')['data']['fuel'][0]
+assert 'agentPartnerId' not in fuel_row and fuel_row['status']==0
 assert 'shop' not in s.req('dashboard')['shifts'][0]
 extra=a.req('roles',dict(role,name='Удаляемая '+suffix))['id']
 a.req('roles/%s/remove'%extra,{})

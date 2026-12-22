@@ -48,7 +48,7 @@ Route::middleware([App\Admin::class])->group(function(){
         $data=json_decode($q->payload,true,512,JSON_THROW_ON_ERROR)['data'];
         $rows=fn($key,$fields)=>array_map(fn($row)=>array_intersect_key($row,array_flip(explode(' ',$fields))),$data[$key]??[]);
         $out=[];
-        if(Access::can($r,'fuel.view'))$out['fuel']=$rows('fuel','number at tankId modeName ordered volume amount');
+        if(Access::can($r,'fuel.view'))$out['fuel']=$rows('fuel','number at tankId modeName status ordered volume amount');
         if(Access::can($r,'shop.view')){
             $out['shop']=$rows('shop','id at modeName status returnFlag');
             $out['lines']=$rows('lines','headId itemId quantity price total');

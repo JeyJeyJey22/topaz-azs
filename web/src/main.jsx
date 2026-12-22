@@ -1,7 +1,9 @@
 import React,{useEffect,useState,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LayoutDashboard,CalendarDays,Warehouse,Fuel,Store,Users,Settings,ChevronDown,ChevronLeft,ChevronRight,RotateCw,ArrowUpRight,Download,LogOut,Plus,Menu,X,Copy,Check,ChartPie,Wallet,ReceiptText,ArrowRight,FileText,Clock3,Radio,Database,Search,Tag,CheckCircle2,Pencil,Send,LockKeyhole,PanelLeft,UserRound,Layers,TriangleAlert} from 'lucide-react'
+import {LayoutDashboard,CalendarDays,Warehouse,Fuel,Store,Users,Settings,ChevronDown,ChevronLeft,ChevronRight,RotateCw,ArrowUpRight,Download,LogOut,Plus,Menu,X,Copy,Check,ChartPie,Wallet,ReceiptText,ArrowRight,FileText,Clock3,Radio,Search,Tag,CheckCircle2,Pencil,Send,LockKeyhole,PanelLeft,UserRound,Layers,TriangleAlert} from 'lucide-react'
 import './styles.css'
+import {FuelLevels,FuelShift} from './Fuel'
+import {titleFuel,gradeColor} from './fuel-data.mjs'
 import Bills from './Bills'
 import {Staff,PasswordForm} from './Staff'
 import Audit from './Audit'
@@ -12,7 +14,6 @@ const rub=n=>fmt(n/100)+' ₽',lit=n=>fmt(n/100)+' л',sum=(a,k)=>a.reduce((s,i)
 const date=v=>v?new Date(v).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'}).replace(' г.',''):'—'
 const time=v=>v?new Date(v).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'—'
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
-const titleFuel=x=>x?.replace(/^Аи-?(\d+)/i,'АИ-$1')||'Не указано'
 let csrf=document.querySelector('meta[name=csrf-token]').content
 const selectedSite=new URLSearchParams(location.search).get('station')
 const stationHeaders=selectedSite?{'X-Station-Id':selectedSite}:{}
@@ -104,7 +105,6 @@ function Sales({s}){
  <div className="track"><div style={{width:(total?100*x[mode]/total:0)+'%',background:gradeColor(x.name)}}/></div></div>)}
  {!all.length&&<div className="empty">Нет данных об отпуске</div>}</div></Panel>
 }
-function gradeColor(k){return k==='ДТ'?'#477fc3':k==='АИ-95'?'#e7a23b':'#18946d'}
 function Payments({s,c}){
  const [hover,set]=useState(null)
  const sorted=[...s.groups].sort((a,b)=>b.amount-a.amount),total=sum(sorted,'amount')
@@ -116,18 +116,9 @@ function Payments({s,c}){
  <div><strong>{hover===null?sum(sorted,'count'):fmt(sorted[hover]?.amount/total*100,1)+'%'}</strong><small>{hover===null?'заправок':sorted[hover]?.name}</small></div></div>
  <div className="legend">{sorted.map((g,i)=><button key={i} onMouseEnter={()=>set(i)} onMouseLeave={()=>set(null)} onClick={()=>c.open({type:'payments'})}><i style={{background:tones[moneyKeys[g.mode]??4]}}/>{g.name}<strong>{rub(g.amount)}</strong></button>)}</div></div></Panel>
 }
-function Tanks({c,full=false}){
- const {s}=c
- const data=[...s.tanks].sort((a,b)=>a.number-b.number)
- return <Panel title="Резервуары" action={full||!c.can("fuel.view")?<Badge>Литры</Badge>:<button className="link" onClick={()=>c.go('fuel')}>Всё топливо<ChevronRight/></button>}>
- <DataTable heads={['Резервуар','Топливо','На начало, л','Приём, л','Отпуск, л','Расчётный остаток, л','Замер, л']} rows={data.map(t=>{
- let name=titleFuel(t.fuel)
- return [<span className="tank"><Database/>№ {t.number}</span>,<span className="type"><i style={{background:gradeColor(name)}}/>{name}</span>,fmt(t.start),fmt(t.received),fmt(t.pumped),<b>{fmt(t.start+t.received+t.inDuct-t.pumped-t.outDuct-t.loss+t.surplus)}</b>,t.measured==null?'—':fmt(t.measured)]})} empty="Нет данных по резервуарам"/>
- </Panel>
-}
 function Overview({c}){
  const {s}=c
- return <><Totals s={s}/>{s.fuelUnknown?(c.can('shop.view')?<ShopDocs c={c}/>:<Panel title="Магазин"><p className="shop-info">Строк продаж · {s.shop.lines} · {rub(s.shop.total)}</p></Panel>):<><div className="charts"><Sales s={s}/><Payments key={s.id} s={s} c={c}/></div><Tanks c={c}/></>}
+ return <><Totals s={s}/>{s.fuelUnknown?(c.can('shop.view')?<ShopDocs c={c}/>:<Panel title="Магазин"><p className="shop-info">Строк продаж · {s.shop.lines} · {rub(s.shop.total)}</p></Panel>):<><FuelLevels {...{c,Panel,DataTable,fmt,lit}}/><div className="charts"><Sales s={s}/><Payments key={s.id} s={s} c={c}/></div></>}
  <div className="footnote"><Clock3/> {time(s.start)} – {time(s.end)} · {s.revision?'Снимок воркера, версия '+s.revision:'Сводка из файла'} · {s.end?'Смена закрыта':'Смена открыта'}</div></>
 }
 function Shifts({c}){
@@ -142,7 +133,7 @@ function FuelPage({c}){
  const [tab,set]=useState('Резервуары')
  const {s,detail}=c
  return <><Tabs list={['Резервуары','Заказы','Приёмка']} active={tab} set={set}/>
- {tab==='Резервуары'?<Tanks c={c} full/>:tab==='Заказы'?<Panel title="Заказы топлива"><DataTable heads={['№','Время','Резервуар ID','Оплата','Заказано, л','Отпуск, л','Сумма']} rows={(detail?.fuel||[]).map(o=>[o.number,time(o.at),o.tankId,o.modeName,fmt(o.ordered),fmt(o.volume),rub(o.amount*100)])} empty={s.revision?'Заказов нет':'В сводке нет отдельных заказов'}/></Panel>:<Panel title="Приёмка топлива"><DataTable heads={['Документ ID','Резервуар ID','Контрагент','По документу, л','Отклонение, л','Цена']} rows={s.receipts.map(x=>[x.id,x.tankId,party(c.db,x.partnerId),fmt(x.documentVolume),fmt(x.discrepancy),rub(x.price*100)])} empty="Нет данных о приёмках"/></Panel>}
+ {tab==='Резервуары'?<FuelShift key={s.id} {...{c,Panel,DataTable,fmt,lit,rub}}/>:tab==='Заказы'?<Panel title="Заказы топлива"><DataTable heads={['№','Время','Резервуар ID','Оплата','Заказано, л','Отпуск, л','Сумма']} rows={(detail?.fuel||[]).map(o=>[o.number,time(o.at),o.tankId,o.modeName,fmt(o.ordered),fmt(o.volume),rub(o.amount*100)])} empty={s.revision?'Заказов нет':'В сводке нет отдельных заказов'}/></Panel>:<Panel title="Приёмка топлива"><DataTable heads={['Документ ID','Резервуар ID','Контрагент','По документу, л','Отклонение, л','Цена']} rows={s.receipts.map(x=>[x.id,x.tankId,party(c.db,x.partnerId),fmt(x.documentVolume),fmt(x.discrepancy),rub(x.price*100)])} empty="Нет данных о приёмках"/></Panel>}
  <Sales s={s}/></>
 }
 function ShopDocs({c}){
@@ -341,12 +332,19 @@ function App(){
  const visible=pages.filter(([p])=>allowed[p]===true)
  const page=allowed[requested]===true?requested:visible[0]?.[0]||'none'
  const s=db?.shifts.find(x=>x.id===id)||db?.shifts[0]
- useEffect(()=>{let mounted=true;show(null);if(s?.revision&&['fuel','shop'].includes(page))api('/api/shifts/'+s.id).then(x=>{if(mounted)show(x.data)}).catch(e=>set(e.message));return()=>{mounted=false}},[s?.id,s?.revision,page])
+ const detailKey=[s?.id,s?.revision,page].join('/')
+ useEffect(()=>{
+  if(loading||!s?.revision||!['fuel','shop'].includes(page))return
+  let mounted=true
+  api('/api/shifts/'+s.id).then(x=>{if(mounted)show({key:detailKey,data:x.data})})
+   .catch(e=>{if(mounted)show({key:detailKey,error:e.message})})
+  return ()=>{mounted=false}
+ },[detailKey,db?.site.id,loading])
  if(db===undefined)return <div className="login">{error?<button onClick={()=>reload()}>Повторить загрузку</button>:<Brand/>}</div>
  if(!db)return <Login reload={reload}/>
  function go(p){location.hash=p;nav(p);toggle(false);window.scrollTo(0,0)}
  const sendAllowed=!db.site.outbound||can('topaz.send')
- const c={db,s,go,pick:x=>choose(x.id),open,modal,detail,reload,can,editItems:can('items.edit')&&sendAllowed,createBills:can('bills.create')&&sendAllowed}
+ const c={db,s,go,pick:x=>choose(x.id),open,modal,detail:detail?.key===detailKey?detail.data:null,reload,can,editItems:can('items.edit')&&sendAllowed,createBills:can('bills.create')&&sendAllowed}
  const Page=({shifts:Shifts,shop:Shop,fuel:FuelPage,partners:Partners,settings:SettingsPage})[page]||Overview
  const title=page==='none'?'Доступ ограничен':page==='overview'?'Обзор смены':pages.find(i=>i[0]===page)?.[1]||'Обзор'
  return <div className="shell">
@@ -359,7 +357,7 @@ function App(){
  <div className="status">{['staff','audit','settings','partners','none'].includes(page)?null:page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
  <main><div className="heading"><h1>{title}</h1>{['overview','fuel'].includes(page)&&<ShiftNav c={c}/>}</div>
  {error&&<p role="alert">{error}</p>}
- {page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='audit'?<Audit {...{db,api,Panel}}/>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>
+ {detail?.key===detailKey&&detail.error?<p role="alert">{detail.error} <button className="link" onClick={()=>reload(true)}>Повторить загрузку</button></p>:page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='audit'?<Audit {...{db,api,Panel}}/>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>
  {modal?.type==='choose-site'?<Dialog title="Выберите АЗС" close={()=>open(null)}><SiteList c={c}/></Dialog>:modal?.type==='password'?<PasswordForm api={api} Dialog={Dialog} close={()=>open(null)}/>:modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
 }
 createRoot(document.getElementById('root')).render(<App/>)
