@@ -1,0 +1,41 @@
+{
+  "bases": [
+    {
+      "server": "1CSRV",
+      "ref": "retail_test",
+      "scope": "test",
+      "training": true,
+      "allowWrite": false,
+      "sites": [
+        {
+          "station": "1",
+          "token": "",
+          "trainingDate": "2026-12-22",
+          "products": [
+            {
+              "unitKey": "name:шт",
+              "taxKey": "id:1",
+              "group": "Пример группы",
+              "sampleCode": "",
+              "typeName": "",
+              "unitName": "",
+              "vatName": "",
+              "vatPercent": null
+            }
+          ],
+          "receipts": [
+            {
+              "partner": "DEMO-SUPPLIER",
+              "storage": "DEMO-STORE",
+              "sampleNumber": "",
+              "sampleYear": 2026,
+              "supplierName": "",
+              "warehouseName": "",
+              "orgName": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import {FuelLevels,FuelShift} from './Fuel'
 import {titleFuel,gradeColor} from './fuel-data.mjs'
 import {NewProduct,PendingProducts} from './Receive'
 import Bills from './Bills'
+import RetailSync from './RetailSync'
 import {Staff,PasswordForm} from './Staff'
 import Audit from './Audit'
 import Summary from './Summary'
@@ -272,6 +273,7 @@ function SettingsPage({c}){
  if(!c.db.me.owner)return <WritePanel c={c}/>
  return <><Panel title="Мои АЗС" action={<button className="outlined" onClick={()=>c.open({type:'station',row:site})}><Pencil/>Переименовать текущую</button>}><SiteList c={c}/></Panel>
  <WritePanel c={c}/>
+ <RetailSync {...{site,api,Panel,DataTable,Badge}}/>
  <CatalogTrial/>
  <Panel title="Воркер ТОПАЗа" action={<Badge type={site.seen?'ok':'warn'}>{site.seen?'Данные получены':site.worker?'Ожидает отправки':'Не подключён'}</Badge>}>
  <div className="settings"><p>ID станции <b>{site.worker||'не назначен'}</b></p><p>Последний пакет <b>{site.seen?date(site.seen)+' · '+time(site.seen):'ещё не получен'}</b></p>

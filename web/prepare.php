@@ -112,6 +112,16 @@ if(!Schema::hasTable('audit_events'))Schema::create('audit_events',function(Blue
  $t->string('area');$t->string('action');$t->text('subject');$t->text('changes');$t->text('search');
  $t->index(['station_id','id']);$t->index(['actor_id','id']);
 });
+if(!Schema::hasTable('retail_links'))Schema::create('retail_links',function(Blueprint $t){
+ $t->id();$t->foreignId('station_id')->constrained('stations');$t->string('scope',8);
+ $t->string('token',64)->nullable();$t->bigInteger('after_id');$t->string('seen')->nullable();
+ $t->unique(['station_id','scope']);
+});
+if(!Schema::hasTable('retail_imports'))Schema::create('retail_imports',function(Blueprint $t){
+ $t->id();$t->foreignId('link_id')->constrained('retail_links');$t->foreignId('source_id')->constrained('station_jobs');
+ $t->string('state',16);$t->text('packet')->nullable();$t->string('result')->nullable();$t->string('updated');
+ $t->unique(['link_id','source_id']);$t->index(['link_id','state','id']);
+});
 if(isset($argv[1])){
  $data=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR);
  foreach($data as $s){

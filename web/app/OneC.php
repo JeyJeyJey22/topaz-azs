@@ -52,7 +52,7 @@ final class OneC
         return [$items,$keys,$owners,$created];
     }
 
-    private static function prepare(?int $id):array {
+    public static function prepare(?int $id,bool $exchange=false):array {
         $station=Sites::id();
         $bill=null;
         if($id!==null){
@@ -90,6 +90,11 @@ final class OneC
                 continue;
             }
             $product=['barcode'=>$code,'name'=>$item['name'],'unit'=>$item['unit']??'','group'=>$item['group']??''];
+            if($exchange){
+                $product['taxKey']=isset($item['ndsId'])?'id:'.$item['ndsId']:'';
+                if($line['nds']!=='@base')$product['taxKey']=str_starts_with($line['nds'],'@id:')?substr($line['nds'],1):'ext:'.$line['nds'];
+                $product['unitKey']=$line['unit']==='@base'?'name:'.$product['unit']:'code:'.$line['unit'];
+            }
             $products[$ids[0]]=$product;
             if($bill)$lines[]=$product+array_intersect_key($line,array_flip(['qty','price','total','amount','item','nds']));
         }

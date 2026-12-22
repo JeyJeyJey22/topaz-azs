@@ -240,3 +240,10 @@ code{font:13px/1.5 monospace;padding:3px 6px;border-radius:5px;background:#f5f2e
 .onec .scroll{max-height:32dvh;overflow:auto}
 .onec [role=alert]{color:#a42613}
 .onec .bill-actions{gap:8px}
+
+.retail-sync .settings{grid-template-columns:minmax(0,1fr);font-size:14px;line-height:1.55}
+.retail-sync .bill-actions,.retail-sync select,.retail-sync .retail-key{max-width:100%;min-width:0}
+.retail-sync .retail-key{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.retail-sync input{width:100%;min-width:0}
+.retail-sync .panel-title{flex-wrap:wrap}
+.retail-sync td:nth-child(3){white-space:normal;overflow-wrap:anywhere;min-width:180px}

@@ -26,6 +26,8 @@ Route::post('/login',function(Request $r){
 });
 Route::post('/logout',function(Request $r){$r->session()->invalidate();$r->session()->regenerateToken();return ['ok'=>true];});
 Route::middleware([App\Admin::class])->group(function(){
+    Route::get('/api/retail',[App\RetailSync::class,'index']);
+    Route::post('/api/retail',[App\RetailSync::class,'manage']);
     Route::get('/api/access',[Access::class,'index']);
     Route::post('/api/roles/{id?}',[Access::class,'role'])->whereNumber('id');
     Route::post('/api/roles/{id}/remove',[Access::class,'removeRole'])->whereNumber('id');

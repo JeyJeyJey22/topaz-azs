@@ -51,3 +51,7 @@ initial-data.json
 !/backup/README.txt
 /diagnostics/*.txt
 !/diagnostics/README.txt
+
+# Local 1C server configuration and service tokens
+/onec/settings.json
+/onec/*.epf
