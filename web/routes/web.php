@@ -8,9 +8,9 @@ Route::get('/',function(){
     return response(<<<HTML
 <!doctype html><html lang="ru" data-type="software"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Станция · Управление АЗС</title><meta name="theme-color" content="#122f2b">
+<title>Соло · Управление АЗС</title><meta name="theme-color" content="#d61002">
 <meta name="page-type" content="software"><meta name="site-kind" content="software">
-<meta name="csrf-token" content="$csrf"><link rel="icon" href="/mark.svg">
+<meta name="csrf-token" content="$csrf"><link rel="icon" href="/mark.svg?solo">
 <link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script>
 </head><body style="margin:0"><div id="root"></div></body></html>
 HTML)->header('Cache-Control','private,no-store');

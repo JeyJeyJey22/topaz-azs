@@ -12,7 +12,7 @@ button.tank-gauge[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px var(--fuel)}
 .tank-graphic{display:grid;place-items:center}
 .tank-graphic>*{grid-area:1/1}
 .tank-graphic .barrel{display:block;width:108px;height:auto;transition:transform .18s ease}
-.tank-pct{position:relative;display:block;padding:3px 7px;font-size:13px;border-radius:7px;letter-spacing:-.02em;color:#173c36;background:#ffffffef;box-shadow:0 1px 5px #163c341b}
+.tank-pct{position:relative;display:block;padding:3px 7px;font-size:13px;border-radius:7px;letter-spacing:-.02em;color:var(--ink);background:#ffffffef;box-shadow:0 1px 5px #3222111b}
 .tank-value{display:grid;justify-items:center;gap:2px;max-width:100%}
 .tank-value strong{font-size:clamp(17px,1.42vw,22px);letter-spacing:-.04em;line-height:1.35;overflow-wrap:anywhere}
 .level-alert{color:#a3481c}.level-alert svg{width:14px}
@@ -35,7 +35,7 @@ button.tank-gauge[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px var(--fuel)}
 .refuel-table time{font-weight:570}
 .refuel-table time small{font-size:11px;margin-top:1px}
 .payment-method{display:inline-flex;gap:7px;align-items:center;white-space:normal;overflow-wrap:anywhere}
-.payment-method svg{color:#52746b;width:16px}
+.payment-method svg{color:var(--muted);width:16px}
 @media(min-width:741px) and (max-width:930px){
  .refuel-table :is(td,th){padding-inline:7px}
 }

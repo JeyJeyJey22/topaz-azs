@@ -4,7 +4,7 @@
     add_header X-Frame-Options DENY always;
     add_header Referrer-Policy no-referrer always;
     add_header X-Robots-Tag noindex always;
-    location ~ ^/(app\.(css|js)|mark\.svg|[A-Za-z0-9_-]+\.woff2)$ {
+    location ~ ^/(app\.(css|js)|mark\.svg|solo\.png|[A-Za-z0-9_-]+\.woff2)$ {
         try_files $uri =404;
         expires -1;
     }

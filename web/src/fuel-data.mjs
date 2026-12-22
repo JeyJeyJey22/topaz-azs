@@ -1,7 +1,7 @@
 // The operator confirmed the capacity of tanks 1–5 at station 1 only.
 const capacities = {1:{1:15000,2:15000,3:15000,4:15000,5:15000}}
 export const titleFuel = x => x?.replace(/^Аи-?(\d+)/i,'АИ-$1') || 'Не указано'
-export const gradeColor = k => k==='ДТ'?'#477fc3':k==='АИ-95'?'#e7a23b':'#18946d'
+export const gradeColor = k => k==='ДТ'?'var(--solo-gold)':k==='АИ-95'?'var(--solo-red)':k==='АИ-92'?'var(--solo-orange)':'#696661'
 export const hundredths = value => Math.round(value*100)
 
 export function levels(siteId,tanks){

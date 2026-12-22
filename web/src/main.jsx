@@ -34,14 +34,14 @@ async function api(url,body,file=false){
  return data
 }
 const pages=[['overview','Обзор',LayoutDashboard],['shifts','Смены',CalendarDays],['fuel','Топливо',Fuel],['shop','Магазин',Store],['partners','Контрагенты',Users],['staff','Сотрудники',UserCog],['audit','Журнал действий',History],['settings','Настройки',Settings]]
-const tones=['#167c61','#68bfa6','#ecae49','#6c93d2','#adbdc5']
+const tones=['var(--solo-red)','var(--solo-orange)','var(--solo-gold)','var(--ink)','#a8a29e']
 const moneyKeys={101:3,103:1,104:2,105:0}
 const reason={summary:'В сводке нет ID контрагентов',agent_only:'Есть только привязка агента',missing_partner:'Не указан контрагент',partner_conflict:'Конфликт контрагентов',shift_not_final:'Смена не завершена',check_order:'Проверить заказ',check_debt_register:'Сверить регистр долгов',check_fuel_link:'Проверить движение топлива',mode_mismatch:'Способ оплаты изменился',matched:'Сверено'}
 const stockKind={opening:'Начальный остаток',receipt:'Приход',writeoff:'Списание'}
 const itemName=(db,id)=>db.goods.find(i=>i.item==id)?.name||'Товар № '+id
 const party=(db,id)=>db.partners.find(p=>p.pid==id)?.name||(id?'Контрагент № '+id:'Не определён')
 const balance=p=>Number(p.opening)+Number(p.charged)-Number(p.paid)
-const Brand=()=> <div className="brand"><img alt="" src="/mark.svg"/>Станция</div>
+const Brand=()=> <div className="brand"><img alt="Соло" src="/solo.png" width="2172" height="724" fetchPriority="high"/></div>
 function Login({reload}){
  const [error,setE]=useState(''),[busy,setB]=useState(false)
  return <main className="login"><div className="loginbox"><Brand/><h1>Вход в кабинет АЗС</h1>
@@ -348,13 +348,14 @@ function App(){
  const Page=({shifts:Shifts,shop:Shop,fuel:FuelPage,partners:Partners,settings:SettingsPage})[page]||Overview
  const title=page==='none'?'Доступ ограничен':page==='overview'?'Обзор смены':pages.find(i=>i[0]===page)?.[1]||'Обзор'
  return <div className="shell">
+ <header><button className="burger" aria-label="Меню" onClick={()=>toggle(true)}><Menu/></button><Brand/><button className="station" disabled={!owner&&db.sites.length===1} onClick={()=>open({type:'choose-site'})}><Fuel/><span>{db.site.name}</span>{(owner||db.sites.length>1)&&<ChevronDown/>}</button>
+ <div className="status">{['staff','audit','settings','partners','none'].includes(page)?null:page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
  {menu&&<button aria-label="Закрыть меню" className="shade" onClick={()=>toggle(false)}/>}
  <aside className={menu?'visible':''}><Brand/><div className="navlabel">Управление</div><nav>{visible.map(([p,n,Icon])=><button key={p} onClick={()=>go(p)} className={p===page?'active':''}><Icon/>{n}</button>)}</nav>
  <div className="bottom">{owner&&<button className="connection" onClick={()=>go('settings')}><Radio/><span>Воркер ТОПАЗа<small><i className={db.site.seen?'green':''}/>{db.site.seen?'Пакет '+date(db.site.seen):db.site.worker?'Ожидание данных':'Не подключён'}</small></span><ChevronRight/></button>}
  {!owner&&<button className="link own-password" onClick={()=>open({type:'password'})}><KeyRound/>Сменить пароль</button>}
  <div className="account"><div className="avatar">{db.me.name[0].toUpperCase()}</div><span>{db.me.name}<small>{db.me.role}</small></span><button aria-label="Выйти" title="Выйти" onClick={async()=>{await api('/logout',{});location.reload()}}><LogOut/></button></div></div></aside>
- <div className="body"><header><button className="burger" aria-label="Меню" onClick={()=>toggle(true)}><Menu/></button><button className="station" disabled={!owner&&db.sites.length===1} onClick={()=>open({type:'choose-site'})}><Fuel/><span>{db.site.name}</span>{(owner||db.sites.length>1)&&<ChevronDown/>}</button>
- <div className="status">{['staff','audit','settings','partners','none'].includes(page)?null:page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
+ <div className="body">
  <main><div className="heading"><h1>{title}</h1>{['overview','fuel'].includes(page)&&<ShiftNav c={c}/>}</div>
  {error&&<p role="alert">{error}</p>}
  {detail?.key===detailKey&&detail.error?<p role="alert">{detail.error} <button className="link" onClick={()=>reload(true)}>Повторить загрузку</button></p>:page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='audit'?<Audit {...{db,api,Panel}}/>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>

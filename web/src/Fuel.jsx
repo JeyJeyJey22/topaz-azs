@@ -12,19 +12,19 @@ function Barrel({fraction,color}){
  return <svg className="barrel" viewBox="0 0 116 138" aria-hidden="true" style={{color}}>
   <defs>
    <linearGradient id={id+'glass'}>
-    <stop stopColor="#c9d6d6"/><stop offset=".18" stopColor="#f3f8f7"/>
-    <stop offset=".48" stopColor="#e9f1f0"/><stop offset=".85" stopColor="#dce8e7"/><stop offset="1" stopColor="#c0cece"/>
+    <stop stopColor="#d2d3d4"/><stop offset=".18" stopColor="#f9f9f9"/>
+    <stop offset=".48" stopColor="#eff0f0"/><stop offset=".85" stopColor="#e4e6e8"/><stop offset="1" stopColor="#c6c8cb"/>
    </linearGradient>
    <linearGradient id={id+'fluid'}>
     <stop stopColor="#000" stopOpacity=".14"/><stop offset=".17" stopColor="white" stopOpacity=".16"/>
     <stop offset=".43" stopColor="white" stopOpacity=".02"/><stop offset=".82" stopColor="#000" stopOpacity=".06"/><stop offset="1" stopColor="#000" stopOpacity=".22"/>
    </linearGradient>
    <linearGradient id={id+'rim'}>
-    <stop stopColor="#98aaa9"/><stop offset=".16" stopColor="#f6fbfb"/><stop offset=".51" stopColor="#c4d2d1"/>
-    <stop offset=".8" stopColor="#a1b4b3"/><stop offset="1" stopColor="#859b99"/>
+    <stop stopColor="#a3a5a9"/><stop offset=".16" stopColor="#fbfbfb"/><stop offset=".51" stopColor="#cfd1d2"/>
+    <stop offset=".8" stopColor="#aeb0b1"/><stop offset="1" stopColor="#949798"/>
    </linearGradient>
   </defs>
-  <ellipse cx="58" cy="127" rx="43" ry="7" fill="#163831" opacity=".08"/>
+  <ellipse cx="58" cy="127" rx="43" ry="7" fill="#25221e" opacity=".08"/>
   <path d="M12 15v104a46 10 0 0 0 92 0V15Z" fill={paint('glass')}/>
   {fraction>0&&<>
    <path d={`M12 ${y}V119a46 10 0 0 0 92 0V${y}Z`} fill="currentColor"/>
@@ -33,11 +33,11 @@ function Barrel({fraction,color}){
    <ellipse cx="58" cy={y} rx="46" ry="10" fill="white" fillOpacity=".30" stroke="#fff" strokeOpacity=".65"/>
   </>}
   <path d="M25 25v96" stroke="white" strokeWidth="6" strokeLinecap="round" opacity=".29"/>
-  {[15,119].map(h=><path key={h} d={`M10 ${h} a48 10 0 0 0 96 0v4a48 10 0 0 1-96 0Z`} fill={paint('rim')} stroke="#91aaa7" strokeWidth=".55"/>)}
-  <ellipse cx="58" cy="15" rx="48" ry="10" fill={fraction>=1?'none':'#f3f8f7'} stroke="#a9bfbb"/>
+  {[15,119].map(h=><path key={h} d={`M10 ${h} a48 10 0 0 0 96 0v4a48 10 0 0 1-96 0Z`} fill={paint('rim')} stroke="#a3a5a8" strokeWidth=".55"/>)}
+  <ellipse cx="58" cy="15" rx="48" ry="10" fill={fraction>=1?'none':'#f9f9f9'} stroke="#b8babc"/>
   <ellipse cx="58" cy="15" rx="41" ry="6.8" fill={fraction>=1?'none':paint('glass')} stroke="#fff"/>
   {[42,90].map(h=><path key={h} d={`M12 ${h} a46 10 0 0 0 92 0`} fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth="1.5"/>)}
-  {Array.from({length:9},(_,i)=><path key={i} d={`M98 ${32+i*10.4}h-${i===4?11:5}`} stroke="#143e38" strokeOpacity=".42" strokeWidth="1.5" strokeLinecap="round"/>)}
+  {Array.from({length:9},(_,i)=><path key={i} d={`M98 ${32+i*10.4}h-${i===4?11:5}`} stroke="#312619" strokeOpacity=".42" strokeWidth="1.5" strokeLinecap="round"/>)}
  </svg>
 }
 
@@ -118,7 +118,7 @@ function History({c,Panel,tankId,setTank,lit,rub,page,choosePage}){
    return <tr key={o.id??[o.at,o.number,o.tankId].join('-')}>
     <td><time dateTime={o.at}>{o.at.slice(11,19)}<small>{date}</small></time></td>
     <td>№ {o.number}</td>
-    <td><span className="type"><i style={{background:t?gradeColor(t.grade):'#91a4a0'}}/>{t?.grade||'—'}</span></td>
+    <td><span className="type"><i style={{background:t?gradeColor(t.grade):'#9c9b99'}}/>{t?.grade||'—'}</span></td>
     <td>{t?'№ '+t.number:'ID '+o.tankId}</td>
     <td>{lit(hundredths(o.volume))}</td><td><b>{rub(hundredths(o.amount))}</b></td>
     <td><span className="payment-method"><Icon/>{o.modeName||'Не указан'}</span></td>
