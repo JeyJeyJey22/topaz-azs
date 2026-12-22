@@ -75,9 +75,9 @@ export function Scanner({c,Panel}){
  const {db}=c,cat=db.catalog
  const [code,setCode]=useState(''),[value,setValue]=useState('')
  const field=useRef(null)
- const matches=[...new Set([...(cat?.items||[]),...db.items].filter(x=>codesOf(x).includes(code)).map(x=>x.item))]
+ const matches=[...new Set([...(cat?.items||[]),...db.items,...db.pending].filter(x=>codesOf(x).includes(code)).map(x=>x.item))]
  const id=matches.length===1?matches[0]:null
- const local=db.items.find(x=>x.item===id),remote=cat?.items.find(x=>x.item===id)
+ const local=db.items.find(x=>x.item===id)||db.pending.find(x=>x.item===id),remote=cat?.items.find(x=>x.item===id)
  const hit=local||remote
  const seen=remote?.codes.includes(code)
  return <Panel title="Проверка штрихкода">
@@ -95,13 +95,13 @@ export function Scanner({c,Panel}){
         if(row)c.open({type:'item',row,code})
       }}><option value="">Выберите товар</option>
       {db.goods.filter(x=>!x.service).map(x=><option key={x.item} value={x.item}>{x.name} · № {x.item}</option>)}</select></label>
-      <button className="link" onClick={()=>c.open({type:'item',code})}>Создать карточку с этим кодом</button></>}</>:
-     <><h3>{hit.name} · № {id}</h3>
+      <button className="link" onClick={()=>c.open({type:'product',code})}>Создать карточку с этим кодом</button></>}</>:
+     <><h3>{hit.name} · {hit.pending?hit.ext:'№ '+id}</h3>
       <p>Цена кабинета <strong>{money(local?.price)}</strong> {cat?.prices[local?.price_type]}</p>
       <p>{seen?'Штрихкод есть в снимке ТОПАЗа':'Штрихкод не подтверждён снимком ТОПАЗа'}</p>
       {remote?.prices.map((p,i)=><p key={i}>ТОПАЗ · {cat.prices[p.type]} <strong>{money(p.price)}</strong></p>)}
       {cat&&<p>Снимок от {new Date(cat.captured).toLocaleString('ru-RU')}</p>}
-      {c.editItems&&<button className="link" onClick={()=>c.open({type:'item',row:hit})}>Изменить цену и штрихкоды</button>}
+      {c.editItems&&!hit.pending&&<button className="link" onClick={()=>c.open({type:'item',row:hit})}>Изменить цену и штрихкоды</button>}
      </>}
     </div>}
   </div>

@@ -1,0 +1,7 @@
+.receipt-scan{background:#fff6eb;padding:15px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 12px;border-radius:12px}
+.receipt-scan button{height:44px;background:white}
+.receipt-scan input{background:#fff}
+.receipt-scan small{grid-column:1/-1;color:#6b4735;overflow-wrap:anywhere}
+.bills .bill-grid input{min-width:0}
+.bill-grid input[readonly]{background:#f7f6f5}
+@media(max-width:540px){.receipt-scan{grid-template-columns:minmax(0,1fr)}.receipt-scan button{width:100%}}

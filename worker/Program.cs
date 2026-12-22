@@ -55,13 +55,13 @@ record Settings(string StationId, string Database, string Login, string Password
 
 static class Program
 {
-    static string Prompt(string label, string fallback = "")
+    internal static string Prompt(string label, string fallback = "")
     {
         Console.Write(label + (fallback.Length > 0 ? $" [{fallback}]" : "") + ": ");
         var v = Console.ReadLine()?.Trim() ?? throw new OperationCanceledException();
         return v.Length > 0 ? v : fallback;
     }
-    static string Secret(string label)
+    internal static string Secret(string label)
     {
         Console.Write(label + " (ввод скрыт): ");
         var v = new StringBuilder();
@@ -172,6 +172,7 @@ static class Program
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
+    [SupportedOSPlatform("windows")]
     internal static async Task Loop(Settings s, CancellationToken cancel)
     {
         using var guard = new FileStream(Path.Combine(Settings.Home, "run.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -179,9 +180,13 @@ static class Program
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
             Timeout = TimeSpan.FromSeconds(15),
-            MaxResponseContentBufferSize = 65536
+            MaxResponseContentBufferSize = 512*1024
         };
         Log($"Старт. Станция {s.StationId}. API {(s.Url.Length > 0 ? "включён" : "выключен")}.");
+        Writer? writer=null;
+        try { writer=Writer.Load(s); }
+        catch(Exception e){ Log("Запись отключена. "+Describe(e)); }
+        Log(writer==null?"Режим чтения.":"Модуль записи 0.5 настроен.");
         int readErrors = 0, pushErrors = 0;
         var pushAt = DateTimeOffset.MinValue;
         var heartbeat = DateTimeOffset.MinValue;
@@ -208,6 +213,15 @@ static class Program
                 }
             }
             catch (Exception e) when (!cancel.IsCancellationRequested) { readErrors++; Log(Describe(e)); }
+            if(writer!=null && readErrors==0 && s.Url.Length>0){
+                try{
+                    for(int i=0;i<5;i++){
+                        if(!await Writer.Poll(client,s,cancel,writer.Apply))break;
+                        catalogAt=DateTimeOffset.MinValue;
+                        Log("Запись подтверждена. Обновляю каталог.");
+                    }
+                }catch(Exception e) when(!cancel.IsCancellationRequested){ Log("Получение задания. "+Describe(e)); }
+            }
             if (DateTimeOffset.UtcNow >= catalogAt)
             {
                 try
@@ -254,8 +268,9 @@ static class Program
         if (args.FirstOrDefault() != "service") Console.OutputEncoding = Encoding.UTF8;
         try
         {
+            if(args.Length==0 && OperatingSystem.IsWindows())return Installer.Menu(Init,Endpoint);
             var cmd = args.FirstOrDefault() ?? "check";
-            if (cmd == "self-test") { await Checks.Run(); return 0; }
+            if (cmd == "self-test") { await Checks.Run(); await TradeChecks.Run(); return 0; }
             if (cmd == "fixture" && args.Length == 3) { Checks.Fixture(args[1], int.Parse(args[2])); return 0; }
             if (cmd == "test-demo")
             {

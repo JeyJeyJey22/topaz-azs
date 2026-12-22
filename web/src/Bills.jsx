@@ -1,4 +1,5 @@
-import React,{useEffect,useState} from 'react'
+import React,{useEffect,useState,useRef} from 'react'
+import {ScanBar} from './Receive'
 import {Plus,Download} from 'lucide-react'
 
 const blank=()=>({name:'',item:'',unit:'',nds:'',qty:'1',factor:'1',price:'',total:''})
@@ -19,17 +20,58 @@ export default function Bills({c,api,catalog,today,Panel,DataTable}){
  const [rows,setRows]=useState(null),[draft,set]=useState(null),[error,fail]=useState(''),[busy,lock]=useState(false)
  async function load(){try{setRows(await api('/api/bills'))}catch(e){fail(e.message)}}
  useEffect(()=>{load()},[c.db.site.jobs])
+ const scanner=useRef(null)
+ const [notice,announce]=useState('')
+ const [localProducts,remember]=useState([])
  const auto=!!c.db.site.outbound
  function start(){
-   fail('')
+   fail('');announce('')
    set({number:'',topaz:'',date:today(),supplier:'',partner:'',storage:'',priceType:'',within:true,lines:[blank()]})
  }
  function change(i,patch){
    set({...draft,lines:draft.lines.map((l,j)=>i===j?{...l,...patch}:l)})
  }
  const index=new Map((catalog?.items||[]).map(x=>[x.item,x]))
- const goods=c.db.goods.map(x=>index.get(x.item)||x).filter(x=>!x.service)
- const key=x=>x.name+' · ID '+x.item
+ const products=[...c.db.pending,...localProducts.filter(l=>![...c.db.pending,...index.values()].some(x=>x.ext===l.ext))]
+ const goods=[...c.db.goods.map(x=>index.get(x.item)||x),...products].filter(x=>!x.service)
+ const key=x=>x.name+' · '+(x.pending?x.ext:'ID '+x.item)
+ function product(x){
+   const automatic=x.pending||!x.ext||auto&&c.db.site.writer_version==='5'
+   return {name:key(x),item:x.ext||'@id:'+x.item,unit:automatic?'@base':'',nds:automatic?'@base':''}
+ }
+ function add(x){
+   const match=draft.lines.findIndex(l=>l.name===key(x)||x.ext&&l.item===x.ext)
+   const next=[...draft.lines]
+   if(match>=0){
+     const line=next[match],qty=decimal(line.qty)
+     if(!new RegExp('^'+quantity+'$').test(qty)||Number(qty)>=9999999||line.factor!=='1'||next.filter(l=>l.name===key(x)||x.ext&&l.item===x.ext).length>1)
+       return announce('Проверьте количество, упаковку или повторяющиеся строки. Товар не добавлен.')
+     next[match]={...line,qty:String((Math.round(Number(qty)*1000)+1000)/1000),total:''}
+   }else{
+     const empty=next.findIndex(l=>Object.keys(blank()).every(k=>l[k]===blank()[k]))
+     if(empty===-1&&next.length>=200)return announce('В накладной уже 200 строк.')
+     next[empty===-1?next.length:empty]={...blank(),...product(x)}
+   }
+   set({...draft,lines:next})
+   announce(x.name+' · количество '+(match>=0?next[match].qty:'1'))
+   requestAnimationFrame(()=>scanner.current?.focus())
+ }
+ function lookup(code){
+   if(!/^[a-zA-Z0-9._+-]{1,40}$/.test(code))return announce('Нужен товарный штрихкод длиной до 40 символов. Проверьте код.')
+   const ids=new Set([...(catalog?.items||[]),...c.db.items,...products].filter(x=>x.codes?.includes(code)).map(x=>x.item))
+   if(ids.size>1)return announce('Код принадлежит нескольким товарам. Проверьте карточки № '+[...ids].join(', ')+'.')
+   const hit=goods.find(x=>ids.has(x.item))
+   if(hit)return add(hit)
+   if(ids.size)return announce('Этот код нельзя использовать для приёмки товара.')
+   if(!c.editItems)return announce('Товар не найден. Для создания карточки требуется право изменения товаров.')
+   if(draft.lines.length>=200)return announce('В накладной уже 200 строк.')
+   c.open({type:'product',code,created:x=>{remember(old=>[...old,x]);add(x)}})
+ }
+ async function deliver(id){
+   lock(true);fail('')
+   try{await api('/api/bills/'+id+'/send',{});await load()}catch(e){fail(e.message)}finally{lock(false)}
+ }
+ const native=r=>[r.priceType,r.partner,r.storage,...r.lines.flatMap(l=>[l.item,l.unit,l.nds])].some(x=>x==='@base'||x.startsWith('@id:'))
  const header=(name,label,props)=><Field label={label} value={draft[name]} change={v=>set({...draft,[name]:v})} {...props}/>
  const lines=draft?.lines.map(l=>({...l,qty:decimal(l.qty),price:decimal(l.price),factor:decimal(l.factor),total:draft.within?amount(l):decimal(l.total)}))
  async function save(e){
@@ -55,30 +97,33 @@ export default function Bills({c,api,catalog,today,Panel,DataTable}){
  {!draft?<Panel title="Приходы от поставщиков" action={c.createBills&&<button className="primary" onClick={start}><Plus/>Накладная</button>}>
    <p className="shop-info">{c.can('bills.create')&&!c.createBills?'Для оформления накладных при включённом обмене требуется право отправки в ТОПАЗ.':auto?'Новые накладные отправляются в ТОПАЗ автоматически. Подробности в настройках.':'Ручной режим для новых документов. Импортируйте XML только один раз.'}</p>
    {!rows?<p className="shop-info">{error?'Журнал недоступен':'Загрузка…'}</p>:!rows.length?<div className="empty">Накладных пока нет</div>:rows.map(r=>
-    <details key={r.id}><summary>№ {r.number} от {r.date.split('-').reverse().join('.')} · {r.supplier} · {money(r.sum)} · {({queued:'В очереди',sending:'Передано',done:'Записано в ТОПАЗ',failed:'Ошибка · см. Настройки'})[r.delivery]||(r.exported?'XML выдан':'Готова к выгрузке')}</summary>
+    <details key={r.id}><summary>№ {r.number} от {r.date.split('-').reverse().join('.')} · {r.supplier} · {money(r.sum)} · {({queued:'В очереди',sending:'Передано',done:'Записано в ТОПАЗ',failed:'Ошибка · см. Настройки'})[r.delivery]||(r.exported?'XML выдан':native(r)?'В кабинете':'Готова к выгрузке')}</summary>
     <p className="shop-info">ТОПАЗ № {r.topaz} · Поставщик {r.partner} · Склад {r.storage} · Вид цены {r.priceType} · {r.within?'Цена с НДС':'Цена без НДС'}</p>
-    <DataTable heads={['Товар','Код','Ед.','Коэф.','Код НДС','Кол-во','Цена','Итого']} rows={r.lines.map(l=>[l.name,l.item,l.unit,l.factor,l.nds,l.qty,money(l.price),money(l.total)])}/>
-    <div className="bill-actions">{c.can('bills.xml')&&!r.delivery&&<button className="primary" disabled={busy} onClick={()=>download(r)}><Download/>Скачать XML</button>}
+    <DataTable heads={['Товар','Код','Ед.','Коэф.','Код НДС','Кол-во','Цена','Итого']} rows={r.lines.map(l=>[l.name,l.item,l.unit==='@base'?'Из карточки':l.unit,l.factor,l.nds==='@base'?'Из карточки':l.nds,l.qty,money(l.price),money(l.total)])}/>
+    <div className="bill-actions">{auto&&c.createBills&&!r.delivery&&!r.exported&&<button className="primary" disabled={busy} onClick={()=>deliver(r.id)}>Отправить в ТОПАЗ</button>}
+    {native(r)&&!r.delivery&&<span>Ожидает отправки через воркер 0.5</span>}
+    {c.can('bills.xml')&&!r.delivery&&!native(r)&&<button className="primary" disabled={busy} onClick={()=>download(r)}><Download/>Скачать XML</button>}
     {r.exported&&<span>Последняя выдача {new Date(r.exported).toLocaleString('ru-RU')}</span>}</div></details>)}
  </Panel>:<Panel title="Новая приходная накладная">
  <form onSubmit={save}>
- <p>Укажите внешние коды (ExtCode) из справочников ТОПАЗа. Внутренние ID для импорта не подходят.</p>
+ <p>Укажите внешние коды (ExtCode) из справочников ТОПАЗа. Для воркера 0.5 можно указать внутренний ID в формате @id:35. Для XML нужны внешние коды.</p>
  <div className="bill-grid">
  {header('number','Номер накладной')}{header('date','Дата',{type:'date'})}{header('supplier','Поставщик')}
  {header('partner','Код поставщика')}{header('storage','Код склада')}{header('priceType','Код вида цены')}
  {header('topaz','Номер ТОПАЗа',{required:false,placeholder:'Как у поставщика, если числовой',inputMode:'numeric'})}
  </div>
  <label><input type="checkbox" checked={draft.within} onChange={e=>set({...draft,within:e.target.checked})}/> НДС включён в цену</label>
+ <ScanBar lookup={lookup} input={scanner} notice={notice}/>
  <datalist id="bill-goods">{goods.map(x=><option key={x.item} value={key(x)}>{x.unit} {x.ext}</option>)}</datalist>
  {draft.lines.map((l,i)=>{
    const selected=goods.find(g=>key(g)===l.name)
    const local=selected&&c.db.items.find(x=>x.item===selected.item)
-   const field=(k,label,pattern)=><Field label={label} value={l[k]} pattern={pattern} change={v=>change(i,{[k]:v})}/>
+   const field=(k,label,pattern)=>l[k]==='@base'&&['unit','nds'].includes(k)?<label>{label}<input readOnly value="Из карточки ТОПАЗа"/></label>:<Field label={label} value={l[k]} pattern={pattern} change={v=>change(i,{[k]:v})}/>
    return <fieldset key={i}><legend>Позиция {i+1}</legend>
     <div className="bill-grid">
     <Field label="Товар" list="bill-goods" maxLength={200} value={l.name} change={v=>{
       const x=goods.find(g=>key(g)===v)
-      change(i,{name:v,item:x?.ext||'',unit:'',nds:''})
+      change(i,x?product(x):{name:v,item:'',unit:'',nds:''})
     }}/>
     {field('item','Код товара')}{field('unit','Код единицы')}
     {field('factor','Коэффициент',quantity)}{field('qty','Количество',quantity)}{field('price','Цена закупки, ₽',price)}
@@ -87,7 +132,7 @@ export default function Bills({c,api,catalog,today,Panel,DataTable}){
     <button type="button" disabled={draft.lines.length===1} onClick={()=>set({...draft,lines:draft.lines.filter((_,j)=>i!==j)})}>Удалить строку</button>
     </div>
     {selected&&<div className="bill-actions">
-     {c.editItems&&<button type="button" className="link" onClick={()=>c.open({type:'item',row:selected})}>Цена продажи и штрихкоды</button>}
+     {c.editItems&&!selected.pending&&<button type="button" className="link" onClick={()=>c.open({type:'item',row:selected})}>Цена продажи и штрихкоды</button>}
      {local&&<span>В кабинете {money(local.price/100)} · {local.codes.join(', ')||'без штрихкода'}</span>}
     </div>}
    </fieldset>

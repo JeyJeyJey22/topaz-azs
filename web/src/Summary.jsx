@@ -44,8 +44,8 @@ function Breakdown({grades=false,rows,total,lit,rub,Panel}){
  </Panel>
 }
 
-function StationRows({site,lit,rub,combined=false}){
- const [open,toggle]=useState(true)
+function StationRows({site,lit,rub,combined=false,collapsed=false}){
+ const [open,toggle]=useState(!collapsed)
  return <tbody>
   {!combined&&<tr className="report-subtotal">
    <th colSpan={2} scope="rowgroup">
@@ -62,7 +62,10 @@ function StationRows({site,lit,rub,combined=false}){
 
 function Results({report,Panel,fmt}){
  const {total,sites,grades,payments}=report
- const [combined,combine]=useState(false)
+ const [view,changeView]=useState('По АЗС')
+ const combined=view==='Суммарно'
+ const shiftTime=(t,day)=>!t?'открыта':(t.slice(0,10)===day?'':t.slice(8,10)+'.'+t.slice(5,7)+' ')+t.slice(11,16)
+ const sessions=report.sessions.map(s=>({...s,name:s.day.replace(/(\d{4})-(\d\d)-(\d\d)/g,'$3.$2.$1')+' · '+s.station+' · № '+s.number+' · '+shiftTime(s.start,s.day)+' – '+shiftTime(s.end,s.day)}))
  const number=n=>fmt(n/100)
  const figures=[
   ['Отпущено топлива',number(total.volume)+' л',Fuel],
@@ -87,13 +90,12 @@ function Results({report,Panel,fmt}){
     <Breakdown {...common} grades rows={grades} total={total}/>
     <Breakdown {...common} rows={payments} total={total}/>
    </div>
-   <Panel cls="report-detail" title="Марки и способы оплаты" action={sites.length>1&&<div className="tabs small">
-    <button className={!combined?'active':''} aria-pressed={!combined} onClick={()=>combine(false)}>По АЗС</button>
-    <button className={combined?'active':''} aria-pressed={combined} onClick={()=>combine(true)}>Суммарно</button>
+   <Panel cls="report-detail" title="Марки и способы оплаты" action={<div className="tabs small">
+    {['По АЗС',...(sites.length>1?['Суммарно']:[]),'По сменам'].map(v=><button key={v} className={view===v?'active':''} aria-pressed={view===v} onClick={()=>changeView(v)}>{v}</button>)}
    </div>}>
     <table>
      <thead><tr><th>Марка топлива</th><th>Тип оплаты</th><th>Заправок</th><th>Литры</th><th>Сумма, ₽</th></tr></thead>
-     {combined?<StationRows site={report} combined {...common}/>:sites.map(site=><StationRows key={site.id} site={site} {...common}/>)}
+     {combined?<StationRows site={report} combined {...common}/>:view==='По сменам'?sessions.map((site,i)=><StationRows key={site.name+site.id+i} site={site} collapsed {...common}/>):sites.map(site=><StationRows key={site.id} site={site} {...common}/>)}
      <tfoot><tr><th colSpan={2}>Итого</th><td>{total.count}</td><td>{number(total.volume)}</td><td>{number(total.amount)}</td></tr></tfoot>
     </table>
    </Panel>

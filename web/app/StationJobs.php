@@ -51,13 +51,24 @@ final class StationJobs
     {
         return DB::transaction(function()use($r,$station){
             $site=Sites::authenticate($r,$station,true);
-            DB::table('stations')->where('id',Sites::id())->update(['writer_seen'=>gmdate('c')]);
+            DB::table('stations')->where('id',Sites::id())->update(['writer_seen'=>gmdate('c'),
+                'writer_version'=>$r->header('X-Writer-Protocol')==='5'?'5':'legacy']);
             if(!$site->outbound)return response('',204);
             $row=DB::table('station_jobs')->where('worker',$station)->whereIn('status',['queued','sending'])->orderBy('id')->first();
             if(!$row)return response('',204);
+            if($r->header('X-Writer-Protocol')!=='5' && ($row->kind==='product' || str_contains($row->payload,'"@base"')||str_contains($row->payload,'"@id:')))
+                return response('',204);
+            $payload=json_decode($row->payload,true,16,JSON_THROW_ON_ERROR);
+            if($row->kind==='bill'){
+                $ids=Sites::table('intake_products')->whereIn('ext',array_column($payload['lines'],'item'))->pluck('id');
+                if($ids->count()!==DB::table('station_jobs')->where(['worker'=>$station,'kind'=>'product','status'=>'done'])->whereIn('target',$ids)->count()){
+                    DB::table('station_jobs')->where('id',$row->id)->update(['status'=>'failed','result'=>'Карточка не подтверждена. Сначала повторите создание товара, затем приход.']);
+                    return response('',204);
+                }
+            }
             DB::table('station_jobs')->where('id',$row->id)->update(['status'=>'sending']);
             return response()->json(['station'=>$station,'job'=>$row->job,'kind'=>$row->kind,
-                'body'=>json_decode($row->payload,true,16,JSON_THROW_ON_ERROR)],200,[],JSON_UNESCAPED_UNICODE)
+                'body'=>$payload],200,[],JSON_UNESCAPED_UNICODE)
                 ->header('Cache-Control','no-store');
         });
     }

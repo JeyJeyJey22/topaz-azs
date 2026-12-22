@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using System.ServiceProcess;
@@ -41,10 +42,14 @@ static class ServiceSetup
     {
         using var service = Open();
         var dest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TopazStationWorker");
-        var source = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-        if (!File.Exists(Path.Combine(dest,"StationWorker.exe")) || source.StartsWith(dest, StringComparison.OrdinalIgnoreCase)
-            || File.GetAttributes(dest).HasFlag(FileAttributes.ReparsePoint))
-            throw new InvalidDataException("Запустите обновление из новой распакованной папки. Нужна стандартная установка.");
+        var source = Environment.ProcessPath!;
+        var target = Path.Combine(dest,"StationWorker.exe");
+        var image = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\TopazStationWorker","ImagePath",null)?.ToString();
+        Trade.Require(string.Equals(image?.Replace("\"","").Trim(),target+" service",StringComparison.OrdinalIgnoreCase)
+            &&File.Exists(target)&&!source.StartsWith(dest,StringComparison.OrdinalIgnoreCase)
+            &&!File.GetAttributes(dest).HasFlag(FileAttributes.ReparsePoint),
+            "Нестандартный путь службы. Установка остановлена до замены файлов.");
+        Installer.CheckBundle();
         var settings = Settings.Load();
         Console.WriteLine("Станция " + settings.StationId);
         Console.WriteLine(settings.Url.Length == 0 ? "Передача отключена." : "Каталог и смены будут отправляться на " + settings.Url);
@@ -53,18 +58,21 @@ static class ServiceSetup
         var suffix = Guid.NewGuid().ToString("N");
         string staged = dest + ".new-" + suffix, old = dest + ".old-" + suffix;
         Directory.CreateDirectory(staged);
-        foreach (var file in Directory.EnumerateFiles(source))
-            if (Path.GetExtension(file).ToLowerInvariant() is ".dll" or ".exe" or ".json")
-                File.Copy(file, Path.Combine(staged, Path.GetFileName(file)));
-        foreach (var name in new[]{"StationWorker.exe","StationWorker.dll","StationWorker.runtimeconfig.json",
-                "StationWorker.deps.json","FirebirdSql.Data.FirebirdClient.dll","coreclr.dll","e_sqlite3.dll"})
-            if (!File.Exists(Path.Combine(staged,name))) throw new InvalidDataException("Распакуйте архив полностью.");
+        File.Copy(source,Path.Combine(staged,"StationWorker.exe"));
+        ReaderSetup.Verify(settings);
         Stop(service);
         try
         {
+            var backup=Path.Combine(Settings.Home,"backup-"+suffix);
+            Directory.CreateDirectory(backup);
+            foreach(var path in new[]{Settings.ConfigPath,Settings.QueuePath,Settings.QueuePath+"-wal",Settings.QueuePath+"-shm",Writer.PathName})
+                if(File.Exists(path))File.Copy(path,Path.Combine(backup,Path.GetFileName(path)));
             Directory.Move(dest,old);
             Directory.Move(staged,dest);
             Start(service);
+            Thread.Sleep(2500);
+            service.Refresh();
+            Trade.Require(service.Status==ServiceControllerStatus.Running,"Служба не запустилась.");
         }
         catch
         {

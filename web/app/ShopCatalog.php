@@ -61,6 +61,7 @@ final class ShopCatalog
                 'group'=>isset($r['ItemsGrpID'])?($groups[self::id($r['ItemsGrpID'])]??''):'',
                 'unit'=>isset($r['UnitID'])?($units[self::id($r['UnitID'])]??''):'',
                 'ext'=>self::text($r['ExtCode']??null),'service'=>self::id($r['IsService']??0)!==0,
+                'restricted'=>!empty($r['IsMonitoringItem'])||!empty($r['IsSet']),
                 'ndsId'=>isset($r['NdsID'])?self::id($r['NdsID']):null,
                 'codes'=>$code!==''?[$code]:[], 'prices'=>[]];
         }

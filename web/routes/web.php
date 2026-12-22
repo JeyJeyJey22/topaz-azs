@@ -35,6 +35,7 @@ Route::middleware([App\Admin::class])->group(function(){
     Route::post('/api/jobs/{job}/retry',[App\StationJobs::class,'retry'])->whereUuid('job')->name('topaz.retry');
     Route::get('/api/bills',[App\SupplierBill::class,'index'])->name('bills.view');
     Route::post('/api/bills',[App\SupplierBill::class,'save'])->name('bills.create');
+    Route::post('/api/bills/{id}/send',[App\SupplierBill::class,'send'])->whereNumber('id')->name('bills.create');
     Route::post('/api/bills/{id}/xml',[App\SupplierBill::class,'download'])->whereNumber('id')->name('bills.xml');
     Route::post('/api/catalog-trial',[App\CatalogTrial::class,'issue']);
     Route::get('/api/catalog-trial',[App\CatalogTrial::class,'status']);
@@ -67,7 +68,7 @@ Route::middleware([App\Admin::class])->group(function(){
             abort_if(DB::table('stations')->where('worker',$id)->where('id','<>',$s->id)->exists(),409,'Воркер подключён к другой АЗС.');
             abort_if($s->worker && $s->worker!==$id && $s->seen,409,'Эта АЗС уже получала данные другого воркера.');
             $plain=bin2hex(random_bytes(32));
-            DB::table('stations')->where('id',Sites::id())->update(['worker'=>$id,'token'=>hash('sha256',$plain)]+($s->worker===$id?[]:['writer_seen'=>null]));
+            DB::table('stations')->where('id',Sites::id())->update(['worker'=>$id,'token'=>hash('sha256',$plain)]+($s->worker===$id?[]:['writer_seen'=>null,'writer_version'=>null]));
             Audit::record('station',$s->worker===$id?'Замена токена':'Подключение воркера',$s->name,['ID воркера'=>$s->worker],['ID воркера'=>$id],force:true);
             return ['token'=>$plain];
         });
@@ -109,6 +110,8 @@ Route::middleware([App\Admin::class])->group(function(){
             return ['ok'=>true];
         });
     })->whereNumber('id')->name('payments.void');
+    Route::post('/api/intake',[App\Intake::class,'create'])->name('items.edit');
+    Route::post('/api/intake/{id}/send',[App\Intake::class,'send'])->whereNumber('id')->name('items.edit');
     Route::post('/api/item',function(Request $r){
         $v=$r->validate(['item'=>'required|integer|min:1|max:2147483647','name'=>'required|string|max:150','price'=>'required|integer|min:0|max:1000000000','barcode'=>'nullable|string|max:64','unit'=>'required|string|max:15']);
         $options=$r->validate(['codes'=>'sometimes|array|list|max:50','codes.*'=>'required|string|max:64',
@@ -136,6 +139,9 @@ Route::middleware([App\Admin::class])->group(function(){
                 $owner=Sites::table($table)->where('item','<>',$id)->whereIn($field,$codes)->value('item');
                 abort_if($owner!==null,409,'Штрихкод уже назначен товару № '.$owner.'.');
             }
+            $source=collect($catalog['items']??[])->firstWhere('item',$id);
+            foreach(Sites::table('intake_products')->whereIn('barcode',$codes)->get() as $card)
+                abort_if($card->ext!==($source['ext']??null),409,'Код занят новой карточкой из приёмки.');
             if($station->outbound)App\StationJobs::item($station,$catalog,$v,$codes);
             $old=Sites::table('items')->where('item',$id)->first();
             $priorCodes=[];

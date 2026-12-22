@@ -34,10 +34,12 @@ class ConsoleData {
         $shopAccess=$sid===null && $can('shop.view');
         $reports=$can('reports.view');
         $fuel=$can('fuel.view');
-        $site=DB::table('stations')->where('id',Sites::id())->first(['id','name','worker','seen','outbound','writer_seen']);
+        $site=DB::table('stations')->where('id',Sites::id())->first(['id','name','worker','seen','outbound','writer_seen','writer_version']);
         if($can('topaz.manage'))$site->jobs=DB::table('station_jobs')->where('worker',$site->worker)
             ->orderByRaw("case when status='done' then 1 else 0 end")->orderByDesc('id')->limit(100)
             ->get(['job','kind','target','created','status','result']);
+        $catalog=$shopAccess?ShopCatalog::latest():null;
+        $pending=$shopAccess?Intake::pending($catalog,$site->worker):[];
         if(!$actor['owner'])unset($site->worker,$site->seen);
         if(!$can('topaz.manage'))unset($site->writer_seen);
         if(!$shopAccess&&!$can('topaz.manage'))unset($site->outbound);
@@ -104,6 +106,6 @@ class ConsoleData {
             foreach($extra[$item->item]??[] as $row)$item->codes[]=$row->code;
         }
         return ['sites'=>request()->attributes->get('sites'),'me'=>$actor,'site'=>$site,'shifts'=>$shifts,'partners'=>array_values($balances),'review'=>$review,'charges'=>$history,'payments'=>$payments,
-        'catalog'=>$shopAccess?ShopCatalog::latest():null,'items'=>$items,'stock'=>$shopAccess?Sites::table('stock_entries')->orderByDesc('date')->orderByDesc('id')->get():[]];
+        'catalog'=>$catalog,'pending'=>$pending,'items'=>$items,'stock'=>$shopAccess?Sites::table('stock_entries')->orderByDesc('date')->orderByDesc('id')->get():[]];
     }
 }

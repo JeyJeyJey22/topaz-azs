@@ -78,6 +78,12 @@ DB::transaction(function(){
 if(!Schema::hasColumn('stations','outbound'))Schema::table('stations',function(Blueprint $t){
  $t->boolean('outbound')->default(false);$t->string('writer_seen')->nullable();
 });
+if(!Schema::hasColumn('stations','writer_version'))Schema::table('stations',fn($t)=>$t->string('writer_version',12)->nullable());
+if(!Schema::hasTable('intake_products'))Schema::create('intake_products',function(Blueprint $t){
+ $t->id();$t->foreignId('station_id')->constrained('stations');
+ $t->string('barcode',40);$t->string('ext',15);$t->text('payload');
+ $t->unique(['station_id','barcode']);$t->unique(['station_id','ext']);
+});
 if(!Schema::hasTable('station_jobs'))Schema::create('station_jobs',function(Blueprint $t){
  $t->id();$t->uuid('job')->unique();$t->string('worker',32);$t->string('kind',16);
  $t->bigInteger('target');$t->text('payload');$t->string('status',20);

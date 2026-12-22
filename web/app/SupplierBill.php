@@ -58,12 +58,46 @@ final class SupplierBill
         ]);
         abort_unless($inserted,409,'Накладная этого поставщика с таким номером и датой уже есть в журнале.');
         $id=Sites::table('supplier_bills')->where('identity',$key)->value('id');
-        if($site->outbound)StationJobs::queue($site,'bill',$id,$bill);
+        if($site->outbound)self::enqueue($site,$id,$bill);
         $fields=['Дата'=>$bill['date'],'Поставщик'=>$bill['supplier'],'Контрагент'=>$bill['partner'],'Склад'=>$bill['storage'],
             'Сумма'=>$bill['sum'].' ₽','Отправка'=>$site->outbound?'В очереди':'В кабинете'];
         foreach($bill['lines'] as $i=>$line)$fields[($i+1).'. '.$line['name'].' № '.$line['item']]=$line['qty'].' × '.$line['price'].' ₽ = '.$line['total'].' ₽';
         Audit::record('bills','Создание накладной','№ '.$bill['number'].' · '.$bill['supplier'],[],$fields);
         return ['ok'=>true];
+        });
+    }
+
+    private static function native(array $bill):bool {
+        foreach(['priceType','partner','storage'] as $key)if(str_starts_with($bill[$key],'@id:'))return true;
+        foreach($bill['lines'] as $line)
+            foreach(['unit','nds','item'] as $key)
+                if($line[$key]==='@base'||str_starts_with($line[$key],'@id:'))return true;
+        return false;
+    }
+
+    private static function enqueue($site,int $id,array $bill):void {
+        abort_if(self::native($bill)&&$site->writer_version!=='5',409,'Для подстановки реквизитов из ТОПАЗа нужен воркер 0.5.');
+        foreach($bill['lines'] as $line){
+            $product=Sites::table('intake_products')->where('ext',$line['item'])->first();
+            if($product){
+                $status=DB::table('station_jobs')->where(['worker'=>$site->worker,'kind'=>'product','target'=>$product->id])->value('status');
+                abort_unless(in_array($status,['queued','sending','done'],true),409,'Сначала отправьте новую карточку из каталога и проверьте ошибки обмена.');
+            }
+        }
+        StationJobs::queue($site,'bill',$id,$bill);
+    }
+
+    public function send(Request $r,int $id){
+        return DB::transaction(function()use($r,$id){
+            $site=DB::table('stations')->lockForUpdate()->find(Sites::id());
+            abort_unless(Access::can($r,'topaz.send'),403);
+            $row=Sites::table('supplier_bills')->lockForUpdate()->find($id);
+            abort_unless($row,404);
+            abort_if(!$site->outbound||$row->exported||DB::table('station_jobs')->where(['kind'=>'bill','target'=>$id])->exists(),
+                409,'Накладная уже выгружалась или запись приостановлена.');
+            self::enqueue($site,$id,json_decode($row->payload,true,16,JSON_THROW_ON_ERROR));
+            Audit::record('bills','Отправка накладной в ТОПАЗ','ID '.$id,force:true);
+            return ['ok'=>true];
         });
     }
 
@@ -114,7 +148,10 @@ final class SupplierBill
             abort_unless($row,404);
             abort_if(DB::table('station_jobs')->where(['kind'=>'bill','target'=>$id])->exists(),409,'Накладная передана в очередь. Повторный импорт запрещён.');
             abort_if($row->exported && !$request->boolean('repeat'),409,'Файл уже выдавался. Обновите журнал и проверьте импорт.');
-            $xml=self::xml(json_decode($row->payload,true,16,JSON_THROW_ON_ERROR));
+            $bill=json_decode($row->payload,true,16,JSON_THROW_ON_ERROR);
+            abort_if(self::native($bill),
+                    409,'Автоподстановка реквизитов доступна только через воркер.');
+            $xml=self::xml($bill);
             Sites::table('supplier_bills')->where('id',$id)->update(['exported'=>gmdate('c')]);
             Audit::record('bills',$row->exported?'Повторная выгрузка XML':'Выгрузка XML','Накладная № '.json_decode($row->payload,true)['number']." · ID $id",force:true);
             return response($xml)->header('Content-Type','application/xml; charset=windows-1251')

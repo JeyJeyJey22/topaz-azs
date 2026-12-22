@@ -4,6 +4,7 @@ import {LayoutDashboard,CalendarDays,Warehouse,Fuel,Store,Users,Settings,Chevron
 import './styles.css'
 import {FuelLevels,FuelShift} from './Fuel'
 import {titleFuel,gradeColor} from './fuel-data.mjs'
+import {NewProduct,PendingProducts} from './Receive'
 import Bills from './Bills'
 import {Staff,PasswordForm} from './Staff'
 import Audit from './Audit'
@@ -175,7 +176,7 @@ function Shop({c}){
  })} empty={q?'Ничего не найдено':'Каталог ТОПАЗа пуст'}/>
  {(cat.unmatched.codes>0||cat.unmatched.prices>0)&&<p className="footnote">Без карточки товара · штрихкодов {cat.unmatched.codes}, цен {cat.unmatched.prices}</p>}
  </Panel>}
- <Panel title="Карточки кабинета" action={c.editItems&&<button className="primary" onClick={()=>c.open({type:'item'})}><Plus/>Товар</button>}><DataTable heads={['Наименование','ID ТОПАЗа','Штрихкоды','Ед.','Цена продажи','Сверка с ТОПАЗом','']} rows={goods.map(x=>[x.name,x.item,x.codes?.join(', ')||x.barcode||'—',x.unit,<div>{rub(x.price)}<small>{cat?.prices[x.price_type]}</small></div>,<RetailStatus item={x} remote={index.get(x.item)}/>,c.editItems&&<button aria-label="Изменить"><Pencil/></button>])} onRow={c.editItems?i=>c.open({type:'item',row:goods[i]}):undefined} empty={q?'Ничего не найдено':'Здесь появятся товары, созданные вручную'}/></Panel></>
+ <PendingProducts {...{c,api,Panel,DataTable,match,rub}}/><Panel title="Карточки кабинета" action={c.editItems&&<button className="primary" onClick={()=>c.open({type:'product'})}><Plus/>Товар</button>}><DataTable heads={['Наименование','ID ТОПАЗа','Штрихкоды','Ед.','Цена продажи','Сверка с ТОПАЗом','']} rows={goods.map(x=>[x.name,x.item,x.codes?.join(', ')||x.barcode||'—',x.unit,<div>{rub(x.price)}<small>{cat?.prices[x.price_type]}</small></div>,<RetailStatus item={x} remote={index.get(x.item)}/>,c.editItems&&<button aria-label="Изменить"><Pencil/></button>])} onRow={c.editItems?i=>c.open({type:'item',row:goods[i]}):undefined} empty={q?'Ничего не найдено':'Здесь появятся товары, созданные вручную'}/></Panel></>
  :tab==='Склад'?<>
  {cat&&<Panel cls="shop-data" title="Остатки ТОПАЗа" action={<select aria-label="Склад" value={warehouse} onChange={e=>chooseWarehouse(e.target.value)}><option value="">Все склады</option>{Object.entries(cat.warehouses).map(([id,name])=><option key={id} value={id}>{name} · № {id}</option>)}</select>}>
  <div className="shop-info"><Badge type="warn">Нужна сверка</Badge> Сравните оба регистра с отчётом ТОПАЗа на время снимка. Каждая колонка показана отдельно. Прочерк означает отсутствие записи.</div>
@@ -243,13 +244,13 @@ function WritePanel({c}){
  }
  return <Panel title="Запись в ТОПАЗ" action={<Badge type={outbound?'ok':'warn'}>{outbound?'Включена':'Выключена'}</Badge>}>
   <div className="settings"><p>Последний опрос <b>{writer_seen?new Date(writer_seen).toLocaleString('ru-RU'):'нет связи с модулем записи'}</b></p>
-   <p>Воркер 0.4.0 отправляет новые приходы, цены и дополнительные штрихкоды. Удаление кодов в кабинете не удаляет их на кассе.</p>
+   <p>Модуль {c.db.site.writer_version==='5'?'0.5 · товары, приходы, цены и штрихкоды':'без подтверждения версии 0.5'}. Удаление кодов в кабинете не удаляет их на кассе.</p>
    <button className="primary" disabled={busy||(!outbound&&!writer_seen)} onClick={()=>action('/api/outbound',{enabled:!outbound},outbound?
     'Остановить выдачу заданий? Начатая операция может завершиться.':'После проверки на копии включить запись в ТОПАЗ? Будут отправлены оставшиеся задания и новые изменения.')}>{outbound?'Приостановить запись':'Включить запись'}</button>
    {error&&<p role="alert">{error}</p>}
   </div>
   <DataTable heads={['Создано','Задание','Статус','Результат','']} empty="Заданий пока нет" rows={jobs.map(j=>[
-   new Date(j.created).toLocaleString('ru-RU'),(j.kind==='bill'?'Приход ID ':'Товар ID ')+j.target,
+   new Date(j.created).toLocaleString('ru-RU'),(j.kind==='bill'?'Приход ID ':j.kind==='product'?'Новая карточка № ':'Товар ID ')+j.target,
    ({queued:'В очереди',sending:'Передано',done:'Записано',failed:'Ошибка'})[j.status],
    <span className="shop-name">{j.result||'—'}</span>,j.status==='failed'&&<button className="link" disabled={!outbound||busy}
     onClick={()=>action('/api/jobs/'+j.job+'/retry',{},'Повторить задание с тем же идентификатором?')}>Повторить</button>
@@ -363,6 +364,6 @@ function App(){
  <main>{page!=='summary'&&<div className="heading"><h1>{title}</h1>{['overview','fuel'].includes(page)&&<ShiftNav c={c}/>}</div>}
  {error&&<p role="alert">{error}</p>}
  {detail?.key===detailKey&&detail.error?<p role="alert">{detail.error} <button className="link" onClick={()=>reload(true)}>Повторить загрузку</button></p>:page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='summary'?<Summary {...{db,can,api,downloadCsv,Dialog,Panel,fmt}}/>:page==='audit'?<Audit {...{db,api,Panel}}/>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>
- {modal?.type==='choose-site'?<Dialog title="Выберите АЗС" close={()=>open(null)}><SiteList c={c}/></Dialog>:modal?.type==='password'?<PasswordForm api={api} Dialog={Dialog} close={()=>open(null)}/>:modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
+ {modal?.type==='choose-site'?<Dialog title="Выберите АЗС" close={()=>open(null)}><SiteList c={c}/></Dialog>:modal?.type==='password'?<PasswordForm api={api} Dialog={Dialog} close={()=>open(null)}/>:modal?.type==='product'?<NewProduct {...{c,api,Dialog}} code={modal.code} close={()=>open(null)} created={modal.created}/>:modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

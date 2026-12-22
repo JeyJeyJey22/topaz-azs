@@ -48,7 +48,7 @@ final class FuelReport
         $allowed=$r->attributes->get('sites')->keyBy('id');
         $ids=isset($v['sites'])?array_map('intval',$v['sites']):$allowed->keys()->all();
         abort_if(array_diff($ids,$allowed->keys()->all()),403,'Нет доступа к выбранной АЗС.');
-        $sites=[];$grades=[];$payments=[];
+        $sites=[];$grades=[];$payments=[];$sessions=[];
         foreach($ids as $id){
             $sites[$id]=['id'=>$id,'name'=>$allowed[$id]->name,'total'=>self::ZERO,'rows'=>[],
                 'summaries'=>0,'incomplete'=>0,'undated'=>0];
@@ -60,6 +60,13 @@ final class FuelReport
             $data=$payload['data'];$session=$data['shift'];
             if($session['deleted'])continue;
             $site=&$sites[$shift->station_id];
+            $record=function($day,$grade,$payment,$values)use(&$sessions,&$site,$session,$shift){
+                self::line($site,$grade,$payment,$values);
+                $key=$day.'/'.$site['id'].'/'.$shift->sid;
+                $sessions[$key]??=['day'=>$day,'station'=>$site['name'],'id'=>$shift->sid,'number'=>$session['number'],
+                    'start'=>$session['start'],'end'=>$session['end'],'total'=>self::ZERO,'rows'=>[]];
+                self::line($sessions[$key],$grade,$payment,$values);
+            };
             $tanks=array_column($data['tanks'],'fuel','id');
             $grade=fn($item)=>self::grade($tanks[$item['tankId']]??'');
             if(!$shift->revision){
@@ -79,7 +86,7 @@ final class FuelReport
                 foreach($payload['byTank'] as $g)self::group($grades,$grade($g),$g);
                 foreach($payload['fuelGroups'] as $g){
                     self::group($payments,$g['name'],$g);
-                    self::line($site,'Сводка по всем маркам',$g['name'],$g);
+                    $record($start===$end?$start:$start.' — '.$end,'Сводка по всем маркам',$g['name'],$g);
                 }
                 continue;
             }
@@ -97,7 +104,7 @@ final class FuelReport
                 $values=['count'=>1,'volume'=>Snapshot::number($order['volume']),'amount'=>Snapshot::number($order['amount'])];
                 self::group($grades,$name,$values);
                 self::group($payments,$payment,$values);
-                self::line($site,$name,$payment,$values);
+                $record($day,$name,$payment,$values);
             }
         }
         unset($site);
@@ -113,8 +120,13 @@ final class FuelReport
         usort($rows,$order);
         usort($grades,fn($a,$b)=>$b['volume']<=>$a['volume']);
         usort($payments,fn($a,$b)=>$b['amount']<=>$a['amount']);
+        foreach($sessions as &$one){
+            usort($one['rows'],$order);
+        }
+        unset($one);
+        usort($sessions,fn($a,$b)=>[$b['day'],$b['start'],$b['id']]<=>[$a['day'],$a['start'],$a['id']]);
         $sites=array_values($sites);
-        return compact('from','to','sites','total','grades','payments','rows');
+        return compact('from','to','sites','total','grades','payments','rows','sessions');
     }
 
     public function index(Request $r,?string $format=null){
@@ -142,6 +154,12 @@ final class FuelReport
             foreach(['summaries'=>'Смены из сводок без пересечения марки и оплаты','incomplete'=>'Не учтены неполные сводки','undated'=>'Не учтены заправки без даты'] as $key=>$label){
                 if($site[$key])$rows[]=[$site['name'],$label,$site[$key]];
             }
+        }
+        $rows[]=[];
+        $rows[]=['Дата','АЗС','Смена','Открыта','Закрыта','Марка','Оплата','Заправки','Литры','Сумма, ₽'];
+        foreach($report['sessions'] as $s){
+            foreach($s['rows'] as $row)$rows[]=[$s['day'],$s['station'],$s['number'],$s['start'],$s['end']??'Открыта',
+                $row['grade'],$row['payment'],...$stats($row)];
         }
         $cell=static function($v){
             if(is_string($v)&&preg_match('/^[=+@\s-]/u',$v))$v="'".$v;

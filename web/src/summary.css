@@ -88,3 +88,6 @@
  .report-breakdown tr td:nth-child(3):before{content:'Литры'}
  .report-breakdown tr td:last-child:before{content:'Сумма, ₽'}
 }
+.report-detail .panel-title,.report-detail .tabs{flex-wrap:wrap}
+.report-detail .report-subtotal button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+@media(max-width:540px){.report-detail .tabs.small button{padding-inline:7px}}

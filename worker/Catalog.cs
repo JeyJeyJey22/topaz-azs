@@ -35,7 +35,7 @@ sealed record Catalog(DateTimeOffset StartedAt, Dictionary<string,List<Dictionar
     // diagnostic export can also contain partner names and fuel infrastructure.
     static readonly Dictionary<string,string> ShopFields = new()
     {
-        ["dcItems"] = "ItemID Name FullName ItemsGrpID UnitID ItemCode ExtCode IsService NdsID",
+        ["dcItems"] = "ItemID Name FullName ItemsGrpID UnitID ItemCode ExtCode IsService NdsID IsSet IsMonitoringItem",
         ["dcItemsGrps"] = "ItemsGrpID Name ParentID",
         ["dcUnits"] = "UnitID Name",
         ["dcItemCodes"] = "ItemCodeID ItemID ItemCode",
