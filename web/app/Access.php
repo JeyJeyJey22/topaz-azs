@@ -18,6 +18,7 @@ final class Access
         'bills.view'=>['Поставщики','Просмотр приходных накладных','shop.view'],
         'bills.create'=>['Поставщики','Оформление накладных','bills.view'],
         'bills.xml'=>['Поставщики','Выгрузка накладных в XML','bills.view'],
+        'onec.export'=>['Поставщики','Выгрузка товаров и приходов для 1С','bills.view'],
         'partners.view'=>['Контрагенты','Балансы, ведомости и оплаты',null],
         'partners.edit'=>['Контрагенты','Карточки и начальный долг','partners.view'],
         'payments.add'=>['Контрагенты','Внесение оплат','partners.view'],

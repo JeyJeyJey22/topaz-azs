@@ -163,7 +163,7 @@ function Shop({c}){
  const stale=cat&&Date.now()-Date.parse(cat.received)>900000
  const tabs=<Tabs list={['Каталог','Сканер','Склад',...(c.can('bills.view')?['Приходы']:[]),'Документы ТОПАЗа']} active={tab} set={v=>{set(v);search('')}}/>
  if(tab==='Сканер')return <>{tabs}<Scanner c={c} Panel={Panel}/></>
- if(tab==='Приходы')return <>{tabs}<Bills c={c} api={api} catalog={cat} today={today} Panel={Panel} DataTable={DataTable}/></>
+ if(tab==='Приходы')return <>{tabs}<Bills Dialog={Dialog} c={c} api={api} catalog={cat} today={today} Panel={Panel} DataTable={DataTable}/></>
  return <>{tabs}
  {tab!=='Документы ТОПАЗа'&&<div className="shop-tools">
  <div>{cat?<><Badge type={stale?'warn':'ok'}>{stale?'Данные устарели':'ТОПАЗ'}</Badge> Снимок от {date(cat.captured)} · {time(cat.captured)} · Карточек {cat.items.length}</>:<><Badge type="warn">Нет выгрузки</Badge> Ожидаем каталог от воркера {db.me.owner&&<button className="link" onClick={()=>c.go('settings')}>Настройки</button>}</>}</div>

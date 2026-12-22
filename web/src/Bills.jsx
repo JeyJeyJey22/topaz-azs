@@ -1,4 +1,5 @@
 import React,{useEffect,useState,useRef} from 'react'
+import OneC from './OneC'
 import {ScanBar} from './Receive'
 import {Plus,Download} from 'lucide-react'
 
@@ -16,7 +17,8 @@ function Field({label,value,change,pattern,...props}){
  return <label>{label}<input required maxLength={64} value={value} onChange={e=>change(e.target.value)}
    inputMode={pattern?'decimal':undefined} pattern={pattern} {...props}/></label>
 }
-export default function Bills({c,api,catalog,today,Panel,DataTable}){
+export default function Bills({c,api,catalog,today,Panel,DataTable,Dialog}){
+ const [exportId,choose]=useState(null)
  const [rows,setRows]=useState(null),[draft,set]=useState(null),[error,fail]=useState(''),[busy,lock]=useState(false)
  async function load(){try{setRows(await api('/api/bills'))}catch(e){fail(e.message)}}
  useEffect(()=>{load()},[c.db.site.jobs])
@@ -94,8 +96,10 @@ export default function Bills({c,api,catalog,today,Panel,DataTable}){
    }catch(e){fail(e.message)}finally{await load();lock(false)}
  }
  return <div className="bills">
+ {exportId!==null&&c.can('onec.export')&&<OneC id={exportId} {...{api,Dialog,DataTable}} close={()=>choose(null)}/>}
  {!draft?<Panel title="Приходы от поставщиков" action={c.createBills&&<button className="primary" onClick={start}><Plus/>Накладная</button>}>
    <p className="shop-info">{c.can('bills.create')&&!c.createBills?'Для оформления накладных при включённом обмене требуется право отправки в ТОПАЗ.':auto?'Новые накладные отправляются в ТОПАЗ автоматически. Подробности в настройках.':'Ручной режим для новых документов. Импортируйте XML только один раз.'}</p>
+   {c.can('onec.export')&&<div className="shop-info"><button className="outlined" onClick={()=>choose(0)}><Download/>Новые товары для 1С</button>Для выгрузки конкретного прихода откройте накладную.</div>}
    {!rows?<p className="shop-info">{error?'Журнал недоступен':'Загрузка…'}</p>:!rows.length?<div className="empty">Накладных пока нет</div>:rows.map(r=>
     <details key={r.id}><summary>№ {r.number} от {r.date.split('-').reverse().join('.')} · {r.supplier} · {money(r.sum)} · {({queued:'В очереди',sending:'Передано',done:'Записано в ТОПАЗ',failed:'Ошибка · см. Настройки'})[r.delivery]||(r.exported?'XML выдан':native(r)?'В кабинете':'Готова к выгрузке')}</summary>
     <p className="shop-info">ТОПАЗ № {r.topaz} · Поставщик {r.partner} · Склад {r.storage} · Вид цены {r.priceType} · {r.within?'Цена с НДС':'Цена без НДС'}</p>
@@ -103,6 +107,7 @@ export default function Bills({c,api,catalog,today,Panel,DataTable}){
     <div className="bill-actions">{auto&&c.createBills&&!r.delivery&&!r.exported&&<button className="primary" disabled={busy} onClick={()=>deliver(r.id)}>Отправить в ТОПАЗ</button>}
     {native(r)&&!r.delivery&&<span>Ожидает отправки через службу приёмки</span>}
     {c.can('bills.xml')&&!r.delivery&&!native(r)&&<button className="primary" disabled={busy} onClick={()=>download(r)}><Download/>Скачать XML</button>}
+    {c.can('onec.export')&&<button className="outlined" onClick={()=>choose(r.id)}><Download/>Выгрузить для 1С</button>}
     {r.exported&&<span>Последняя выдача {new Date(r.exported).toLocaleString('ru-RU')}</span>}</div></details>)}
  </Panel>:<Panel title="Новая приходная накладная">
  <form onSubmit={save}>

@@ -14,7 +14,9 @@ class Client:
    r=self.client.open(Request(url+'/api/'+path if path!='login' else url+'/login',None if body is None else json.dumps(body).encode(),{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':self.csrf,**({'X-Station-Id':str(self.station)} if self.station else {})}),timeout=10)
   except HTTPError as e:r=e
   assert r.status==status,(path,r.status,status,r.read()[:150])
-  if status!=200:return
+  if status!=200:
+   r.close()
+   return
   if r.headers.get_content_type()=='text/csv':return r.read().decode('utf-8-sig')
   data=json.load(r)
   if type(data)==dict and 'csrf' in data:self.csrf=data['csrf']

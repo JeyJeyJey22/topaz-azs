@@ -233,3 +233,10 @@ code{font:13px/1.5 monospace;padding:3px 6px;border-radius:5px;background:#f5f2e
  header{gap:3px;padding-inline:7px}
  header .brand img{width:88px}
 }
+
+.onec{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;line-height:1.55;font-size:14px;overflow-wrap:anywhere}
+.onec p{margin:0}
+.onec small,.onec p{color:var(--muted)}
+.onec .scroll{max-height:32dvh;overflow:auto}
+.onec [role=alert]{color:#a42613}
+.onec .bill-actions{gap:8px}

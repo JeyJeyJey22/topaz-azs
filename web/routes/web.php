@@ -33,6 +33,7 @@ Route::middleware([App\Admin::class])->group(function(){
     Route::post('/api/password',[Access::class,'changePassword'])->name('password');
     Route::post('/api/outbound',[App\StationJobs::class,'toggle'])->name('topaz.manage');
     Route::post('/api/jobs/{job}/retry',[App\StationJobs::class,'retry'])->whereUuid('job')->name('topaz.retry');
+    Route::match(['get','post'],'/api/onec/{id?}',[App\OneC::class,'export'])->whereNumber('id')->name('onec.export');
     Route::get('/api/bills',[App\SupplierBill::class,'index'])->name('bills.view');
     Route::post('/api/bills',[App\SupplierBill::class,'save'])->name('bills.create');
     Route::post('/api/bills/{id}/send',[App\SupplierBill::class,'send'])->whereNumber('id')->name('bills.create');
