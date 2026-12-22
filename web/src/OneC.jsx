@@ -3,6 +3,8 @@ import {Download} from 'lucide-react'
 import writeExcelFile from 'write-excel-file/universal-single-thread'
 
 const text=value=>({type:String,value:String(value??'')})
+// Retail 2.3 expects names from 1C. A TOPAZ group and a tax ID are not substitutes.
+const fillIn=()=>({...text(''),backgroundColor:'#FFF2CC'})
 const numeric=(value,format='0.00')=>({type:Number,value:Number(value),format})
 function sheet(sheet,widths,head,rows){
  return {sheet,columns:widths.map(width=>({width})),stickyRowsCount:1,
@@ -13,8 +15,8 @@ async function file(data,kind){
  const {bill,lines,products,station,name}=data
  const cards=kind==='products'
  const rows=cards
-  ?sheet('Номенклатура',[40,24,22,32],['Наименование','Штрихкод','Единица измерения','Группа'],
-   products.map(p=>[p.name,p.barcode,p.unit,p.group].map(text)))
+  ?sheet('Номенклатура',[40,24,22,32,28,18],['Наименование','Штрихкод','Единица измерения','Группа','Вид номенклатуры','Ставка НДС'],
+   products.map(p=>[text(p.name),text(p.barcode),p.unit?text(p.unit):fillIn(),text(p.group),fillIn(),fillIn()]))
   :sheet('Товары',[24,16,16,40,18],['Штрихкод','Количество','Цена','Наименование','Сумма'],
    lines.map(p=>[text(p.barcode),numeric(p.qty,'0.000'),numeric(p.price),text(p.name),numeric(p.amount)]))
  const sheets=[rows]
@@ -52,7 +54,7 @@ export default function OneC({id,api,Dialog,DataTable,close}){
   }catch(e){fail(e.message)}finally{lock(false)}
  }
  const bill=data?.bill,ready=data?.products.length>0&&!data.issues.length
- return <Dialog wide close={close} title={id?'Выгрузка прихода для 1С':'Новые товары для 1С'}>
+ return <Dialog wide close={close} title={id?'Приход для 1С:Розницы 2.3':'Товары для 1С:Розницы 2.3'}>
  <div className="onec">
  {error&&<p role="alert">{error}</p>}
  {!data&&!error&&<p>Проверяем штрихкоды…</p>}
@@ -62,9 +64,10 @@ export default function OneC({id,api,Dialog,DataTable,close}){
  {bill&&!bill.confirmed&&<p className="note">Запись в ТОПАЗ пока не подтверждена. Перед загрузкой в 1С сверьте приход с документом поставщика.</p>}
  {data.issues.length>0?<div role="alert">Выгрузка приостановлена. Проверьте данные.<ul>{data.issues.map((v,i)=><li key={i}>{v}</li>)}</ul></div>:
  !ready?<p>Нет новых карточек, созданных при приёмке на этой АЗС.</p>:<>
- <p>{bill?'В файле номенклатуры все товары этой накладной без повторов.':'В файле все карточки, созданные при приёмке на этой АЗС, включая выгруженные ранее.'} В 1С сопоставьте их по штрихкоду и создайте только отсутствующие.</p>
+ <p>{bill?'В файле номенклатуры все товары этой накладной без повторов.':'В файле все карточки, созданные при приёмке на этой АЗС, включая выгруженные ранее.'} Сначала проверьте по штрихкоду, какие карточки уже есть в 1С. Загружайте только новые.</p>
  <DataTable heads={['Штрихкод','Товар',...(bill?['Количество','Цена, ₽']:['Ед.'])]} rows={(bill?data.lines:data.products).map(p=>[p.barcode,p.name,...(bill?[p.qty.replace('.',','),p.price.replace('.',',')]:[p.unit||'—'])])}/>
- {bill&&<p>В «Приходной накладной» заполните поставщика, склад, номер, дату и режим НДС. Загрузите первый лист файла строк. Сверьте ставки и итог по листу «Сверка» перед проведением.</p>}
+ <p>Заполните жёлтые ячейки в Excel. Укажите вид номенклатуры и ставку НДС, проверьте единицы и группы по справочникам 1С. В разделе «НСИ → Сервис» выберите «Загрузка данных из файла Excel».</p>
+ {bill&&<p>В разделе «Закупки» откройте «Поступление товаров». Используйте листы «Товары» и «Сверка» для заполнения и проверки документа. Автоматическая загрузка строк пока не подключена.</p>}
  {data.previous&&<p className="note">Строки прихода уже выгружали. Проверьте, есть ли документ в 1С.</p>}
  <div className="bill-actions">
  <button className="outlined" disabled={busy} onClick={()=>save('products')}><Download/>Номенклатура.xlsx</button>

@@ -7,6 +7,9 @@ from openpyxl import load_workbook
 folder=Path(sys.argv[1]).parent
 cards=load_workbook(folder/'products.xlsx').active
 book=load_workbook(folder/'lines.xlsx')
+assert [x.value for x in cards[1]]==['Наименование','Штрихкод','Единица измерения','Группа','Вид номенклатуры','Ставка НДС']
+for cell in ['E2','F2']:
+ assert not cards[cell].value and cards[cell].fill.fgColor.rgb.endswith('FFF2CC')
 assert cards['B2'].value=='0012345' and cards['B2'].data_type=='s'
 assert book.active['A2'].value=='0012345' and book.active['B2'].value==1.5
 assert book.active['C2'].value==8 and book.active['E2'].value==12 and book['Сверка']['B9'].value==12
