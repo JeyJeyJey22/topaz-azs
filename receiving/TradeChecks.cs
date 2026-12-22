@@ -7,15 +7,22 @@ namespace Station;
 
 static class TradeChecks
 {
+    const string Site="0123456789abcdef0123456789abcdef";
+    static readonly string TestKey=new string('a',64);
     sealed class Jobs(JsonElement body,Guid id):HttpMessageHandler
     {
         public int Attempts;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken cancel)
         {
-            Trade.Require(req.Headers.Authorization?.Parameter=="token","token");
+            Trade.Require(req.Headers.Authorization?.Parameter==TestKey,"token");
+            if(req.RequestUri!.AbsolutePath==$"/v1/stations/{Site}/writer/check"){
+                var ok=new HttpResponseMessage(HttpStatusCode.NoContent);
+                ok.Headers.Add("X-Writer-Station",Site);
+                return ok;
+            }
             if(req.Method==HttpMethod.Post){
                 Trade.Require(req.Headers.GetValues("X-Writer-Protocol").Single()=="5","protocol");
-                return new(HttpStatusCode.OK){Content=JsonContent.Create(new{station="demo",job=id,kind="bill",body})};
+                return new(HttpStatusCode.OK){Content=JsonContent.Create(new{station=Site,job=id,kind="bill",body})};
             }
             Trade.Require(req.RequestUri!.AbsolutePath.EndsWith("/jobs/"+id)&&req.Method==HttpMethod.Put,"ack");
             var status=await req.Content!.ReadFromJsonAsync<JsonElement>(cancel);
@@ -64,7 +71,9 @@ static class TradeChecks
             lines=new[]{new {item=ext,unit="@base",nds="@base",qty="1.5",price="8.00",amount="12.00",total="12.00",factor="1"}}});
         var api=new Jobs(bill,Guid.NewGuid());
         using var http=new HttpClient(api);
-        var settings=new Settings("demo","","","","https://example.invalid","token");
+        var settings=new WriterKey(Site,"https://azs.solo-gsm.ru",TestKey);
+        await settings.Check(http);
+        Trade.Require(api.Attempts==0,"installer must not acknowledge jobs");
         try{await Writer.Poll(http,settings,default,Apply);}catch(HttpRequestException){}
         Trade.Require(await Writer.Poll(http,settings,default,Apply)&&api.Attempts==2,"replay");
         var invalid=JsonSerializer.SerializeToElement(new {item=42,type=1,cents=1499,expected=1399,codes=new[]{"011"}});

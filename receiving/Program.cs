@@ -31,7 +31,7 @@ static partial class Program
             if(args.FirstOrDefault()=="setup")return Setup();
             // The receiving desk needs neither station credentials nor administrator privileges.
             if(Image(Reader)==null || args.FirstOrDefault()=="open")return Open();
-            Console.WriteLine("Соло · Приёмка 0.6.0\n1  Открыть приёмку в кабинете\n2  Настроить службу на компьютере с ТОПАЗом\n0  Выход");
+            Console.WriteLine("Соло · Приёмка 0.7.0\n1  Открыть приёмку в кабинете\n2  Настроить службу на компьютере с ТОПАЗом\n0  Выход");
             switch(Prompt("Выберите пункт","1")){
                 case "1":return Open();
                 case "2":return Setup();
@@ -56,7 +56,7 @@ static partial class Program
         string dir=Folder(Reader);
         Require(string.Equals(Image(Reader),Path.Combine(dir,"StationWorker.exe")+" service",StringComparison.OrdinalIgnoreCase)
             &&File.Exists(Path.Combine(dir,"reader-only.version"))&&File.ReadAllText(Path.Combine(dir,"reader-only.version"))=="1",
-            "Сначала обновите основной воркер до отдельной версии чтения 0.6.0.");
+            "Сначала обновите основной воркер до отдельной версии чтения 0.7.0.");
     }
 
     [SupportedOSPlatform("windows")]
@@ -124,6 +124,13 @@ static partial class Program
         else Require(!Directory.Exists(Folder(Name)),"Проверьте существующую папку SoloReceiving.");
         Console.WriteLine($"Станция {s.StationId}\nБаза {s.Database}\nКабинет {s.Url}");
         if(Prompt("Приостановите запись в кабинете. Для установки службы приёмки введите YES")!="YES")return;
+        Console.WriteLine("В кабинете откройте Настройки → Запись в ТОПАЗ → Выпустить ключ приёмки.");
+        var key=new WriterKey(s.StationId,s.Url,Secret("Ключ приёмки для этой АЗС").Trim());
+        Require(!string.Equals(key.Value,s.Token,StringComparison.OrdinalIgnoreCase),"Ключ основного воркера не подходит для приёмки.");
+        using(var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
+            Timeout=TimeSpan.FromSeconds(15),MaxResponseContentBufferSize=16384
+        })key.Check(client).GetAwaiter().GetResult();
+        Console.WriteLine("Кабинет подтвердил ключ приёмки.");
         if(File.Exists(Writer.LegacyPath)){
             Require(!File.Exists(Writer.PathName),"Найдено две настройки записи. Проверьте конфигурацию.");
             var old=Writer.Load(s,true)??throw new InvalidDataException("Проверьте станцию и базу в настройке 0.5.");
@@ -141,7 +148,7 @@ static partial class Program
         Directory.CreateDirectory(staged);
         File.Copy(Exe,Path.Combine(staged,Name+".exe"));
         using var service=new ServiceController(Name);
-        bool running=false;
+        bool running=false,created=false,moved=false;
         if(installed){
             running=service.Status==ServiceControllerStatus.Running;
             Stop(service);
@@ -149,8 +156,13 @@ static partial class Program
         try{
             if(installed)Directory.Move(Folder(Name),oldDir);
             Directory.Move(staged,Folder(Name));
-            if(!installed)Sc("create",Name,"binPath=","\""+Target+"\" service","start=","auto","obj=","NT AUTHORITY\\LocalService");
-            else Sc("config",Name,"start=","auto");
+            moved=true;
+            if(!installed){
+                Sc("create",Name,"binPath=","\""+Target+"\" service","start=","auto","obj=","NT AUTHORITY\\LocalService");
+                created=true;
+            }else Sc("config",Name,"start=","auto");
+            Sc("sidtype",Name,"unrestricted");
+            key.Save(Folder(Name));
             Sc("failure",Name,"reset=","86400","actions=","restart/60000/restart/120000/restart/300000");
             service.Refresh();service.Start();
             service.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(60));
@@ -162,8 +174,14 @@ static partial class Program
                 if(Directory.Exists(Folder(Name)))Directory.Move(Folder(Name),Folder(Name)+".failed-"+suffix);
                 Directory.Move(oldDir,Folder(Name));
                 if(running)service.Start();
-            }else if(!installed && Image(Name)==null && Directory.Exists(Folder(Name)))
+            }else if(!installed && moved && Directory.Exists(Folder(Name))){
+                if(created){
+                    VerifyTarget();
+                    Stop(service);
+                    Sc("delete",Name);
+                }
                 Directory.Move(Folder(Name),Folder(Name)+".failed-"+suffix);
+            }
             throw;
         }
         Console.WriteLine("Служба запущена. После свежего сигнала проверьте очередь и включите запись в кабинете.");
@@ -181,8 +199,9 @@ sealed class ReceivingService:ServiceBase
         Program.VerifyReader();
         var settings=Settings.Load();
         var writer=Writer.Load(settings)??throw new InvalidDataException("Проверьте доступ приёмки.");
+        var key=WriterKey.Load(AppContext.BaseDirectory,writer.StationId,writer.Url);
         work=Task.Run(async ()=>{
-            try{await RunLoop(writer,stop.Token);}
+            try{await RunLoop(writer,key,stop.Token);}
             catch(OperationCanceledException) when(stop.IsCancellationRequested){}
             catch(Exception e){Log(Program.Describe(e));Environment.Exit(1);}
         });
@@ -195,7 +214,7 @@ sealed class ReceivingService:ServiceBase
             File.AppendAllText(path,$"{DateTimeOffset.Now:O} {message}\n");
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
-    static async Task RunLoop(Writer writer,CancellationToken cancel)
+    static async Task RunLoop(Writer writer,WriterKey key,CancellationToken cancel)
     {
         using var guard=new FileStream(Path.Combine(Settings.Home,"receiving.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
@@ -210,7 +229,7 @@ sealed class ReceivingService:ServiceBase
                 Program.Require(Writer.Load(s)==writer&&!File.Exists(Writer.LegacyPath),"Изменились настройки станции. Проверьте подключение.");
                 using(var check=writer.Connect()){}
                 for(int i=0;i<5;i++){
-                    if(!await Writer.Poll(client,s,cancel,writer.Apply))break;
+                    if(!await Writer.Poll(client,key,cancel,writer.Apply))break;
                     File.WriteAllText(Settings.RefreshPath,"");
                     Log("Задание выполнено.");
                 }

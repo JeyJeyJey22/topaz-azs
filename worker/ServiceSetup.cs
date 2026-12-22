@@ -51,6 +51,7 @@ static class ServiceSetup
             "Нестандартный путь службы. Установка остановлена до замены файлов.");
         Installer.CheckBundle();
         var settings = Settings.Load();
+        Program.Require(settings.Url.Length==0 || DeliveryApi.ValidUrl(settings.Url),"Проверьте адрес кабинета перед обновлением.");
         Console.WriteLine("Станция " + settings.StationId);
         Console.WriteLine(settings.Url.Length == 0 ? "Передача отключена." : "Каталог и смены будут отправляться на " + settings.Url);
         Console.Write("Для обновления службы и сохранения действующих настроек введите YES: ");

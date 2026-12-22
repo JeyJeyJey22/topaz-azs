@@ -126,7 +126,7 @@ static class Checks
             Check(reopened.Save(v) && reopened.Next("demo")?.Version == 3, "возврат к прошлому состоянию");
             var mock = new FakeApi();
             using var http = new HttpClient(mock);
-            var cfg = new Settings("demo", "", "", "", "https://example.invalid", "test");
+            var cfg = new Settings("demo", "", "", "", "https://azs.solo-gsm.ru", "test");
             var catMock = new FakeApi();
             using var catClient = new HttpClient(catMock);
             try { await DeliveryApi.Push(catClient, reopened, cfg, default, true); } catch (InvalidDataException) { }
@@ -134,7 +134,9 @@ static class Checks
             await DeliveryApi.Push(catClient, reopened, cfg, default, true);
             Check(reopened.NextCatalog("demo")==null && reopened.Pending("demo")==1, "независимость очередей");
             await DeliveryApi.Push(http, reopened, cfg with { Url = "" }, default);
-            Check(mock.Calls == 0 && !DeliveryApi.ValidUrl("http://example.invalid"), "локальный режим");
+            Check(mock.Calls == 0 && !DeliveryApi.ValidUrl("http://azs.solo-gsm.ru"), "локальный режим");
+            Check(!DeliveryApi.ValidUrl("https://example.invalid") && !DeliveryApi.ValidUrl("https://azs.solo-gsm.ru/path")
+                && DeliveryApi.ValidUrl("https://azs.168-222-140-255.sslip.io"), "адрес кабинета");
             try { await DeliveryApi.Push(http, reopened, cfg, default); } catch (HttpRequestException) { }
             Check(reopened.Pending("demo") == 1, "нет сети");
             try { await DeliveryApi.Push(http, reopened, cfg, default); } catch (InvalidDataException) { }

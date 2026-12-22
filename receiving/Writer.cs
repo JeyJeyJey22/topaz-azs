@@ -40,12 +40,11 @@ record Writer(string StationId,string Database,string Login,string Password,stri
         TransactionBehavior=FbTransactionBehavior.Write|FbTransactionBehavior.Concurrency|FbTransactionBehavior.NoWait
     });
 
-    internal static async Task<bool> Poll(HttpClient client,Settings s,CancellationToken cancel,Func<string,JsonElement,Guid,int> apply)
+    internal static async Task<bool> Poll(HttpClient client,WriterKey s,CancellationToken cancel,Func<string,JsonElement,Guid,int> apply)
     {
-        Trade.Require(DeliveryApi.ValidUrl(s.Url)&&!string.IsNullOrEmpty(s.Token),"Проверьте адрес обмена.");
         var url=$"{s.Url.TrimEnd('/')}/v1/stations/{s.StationId}/jobs";
         using var request=new HttpRequestMessage(HttpMethod.Post,url){Content=JsonContent.Create(new {})};
-        request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",s.Token);
+        request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",s.Value);
         request.Headers.Add("X-Writer-Protocol","5");
         using var res=await client.SendAsync(request,cancel);
         if(res.StatusCode==HttpStatusCode.NoContent)return false;

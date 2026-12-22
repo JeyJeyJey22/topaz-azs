@@ -97,6 +97,9 @@ static partial class TopazDb
 
 static partial class DeliveryApi
 {
-    internal static bool ValidUrl(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
-        uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo == "" && uri.Query == "" && uri.Fragment == "";
+    // Existing stations may still use the original cabinet address.
+    internal static bool ValidUrl(string url) =>
+        new[] { "https://azs.solo-gsm.ru", "https://azs.168-222-140-255.sslip.io" }
+            .Any(origin => string.Equals(url, origin, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(url, origin + "/", StringComparison.OrdinalIgnoreCase));
 }

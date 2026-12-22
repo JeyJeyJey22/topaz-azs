@@ -110,10 +110,10 @@ static partial class Program
         Console.WriteLine("Откройте настройки кабинета и выпустите токен для указанного ID.");
         var url = Prompt("Базовый HTTPS-адрес API или off для отключения", s.Url.Length>0 ? s.Url : CatalogTrial.Cabinet);
         if (url == "off") { (s with { Url = "", Token = "" }).Save(); return; }
-        if (!DeliveryApi.ValidUrl(url)) throw new InvalidDataException("Нужен HTTPS-адрес без логина и параметров.");
+        if (!DeliveryApi.ValidUrl(url)) throw new InvalidDataException("Укажите адрес кабинета https://azs.solo-gsm.ru.");
         if (s.Url.Length > 0 && s.Url != url) throw new InvalidDataException("Сначала отключите прежний адрес через off.");
-        var token = Secret("Токен станции");
-        if (string.IsNullOrWhiteSpace(token)) throw new InvalidDataException("Не задан токен.");
+        var token = Secret("Ключ основного воркера (смены и каталог)");
+        if (token.Length!=64 || !token.All(Uri.IsHexDigit)) throw new InvalidDataException("Нужен ключ основного воркера из 64 символов.");
         if (Prompt($"Для отправки смен и каталога на {url} введите YES") != "YES") throw new OperationCanceledException();
         (s with { Url = url, Token = token }).Save();
     }

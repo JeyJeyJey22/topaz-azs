@@ -63,7 +63,7 @@ static class Installer
         using var mutex=new Mutex(true,@"Global\TopazStationWorker-Setup",out bool fresh);
         if(!fresh)return 1;
         while(true){
-            Console.WriteLine("\nСОЛО · Воркер ТОПАЗа 0.6.0\n1  Установить или заменить прежнюю службу\n2  Состояние службы\n3  Подключить кабинет\n0  Выход");
+            Console.WriteLine("\nСОЛО · Воркер ТОПАЗа 0.7.0\n1  Установить или заменить прежнюю службу\n2  Состояние службы\n3  Подключить кабинет\n0  Выход");
             try{
                 switch(Program.Prompt("Выберите пункт","0")){
                     case "1":Install(init,endpoint);break;
