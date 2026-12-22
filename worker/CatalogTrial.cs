@@ -8,7 +8,7 @@ namespace Station;
 
 static class CatalogTrial
 {
-    internal const string Cabinet = "https://azs.168-222-140-255.sslip.io";
+    internal const string Cabinet = "https://azs.solo-gsm.ru";
     internal static async Task Send(string json, string code, bool demo = false)
     {
         code = code.Trim().ToLowerInvariant();
