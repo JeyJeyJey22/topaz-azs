@@ -38,6 +38,7 @@ Route::middleware([App\Admin::class])->group(function(){
     Route::post('/api/bills/{id}/xml',[App\SupplierBill::class,'download'])->whereNumber('id')->name('bills.xml');
     Route::post('/api/catalog-trial',[App\CatalogTrial::class,'issue']);
     Route::get('/api/catalog-trial',[App\CatalogTrial::class,'status']);
+    Route::get('/api/summary/{format?}',[App\FuelReport::class,'index'])->where('format','csv')->name('reports.view');
     Route::get('/api/dashboard',fn(Request $r)=>ConsoleData::all($r->attributes->get('actor')))->name('dashboard');
     Route::get('/api/shifts/{sid}/csv',fn(Request $r,int $sid)=>ConsoleData::csv($r->attributes->get('actor'),$sid))
         ->whereNumber('sid')->name('reports.export');

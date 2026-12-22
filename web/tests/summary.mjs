@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright-core'
+import fs from 'node:fs'
+
+const [url,login,password]=fs.readFileSync(process.argv[2],'utf8').trim().split('\n')
+const fixture=process.argv.includes('--fixture')
+if(fixture)assert.equal(url,'http://127.0.0.1:8785')
+const browser=await chromium.launch({channel:'chrome',headless:true})
+const errors=[]
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}})
+ page.setDefaultTimeout(18000)
+ page.on('pageerror',e=>errors.push(e.message))
+ await page.goto(url+'/#summary')
+ await page.fill('input[name=user]',login)
+ await page.fill('input[name=password]',password)
+ await page.click('form button')
+ await page.waitForSelector('.report-filters')
+ await page.waitForSelector('.report-totals,.report-empty')
+ assert.equal(await page.locator('h1').innerText(),'Сводный отчет')
+ if(fixture){
+  await page.fill('input[name=from]','2026-12-19')
+  await page.fill('input[name=to]','2026-12-19')
+  await page.waitForSelector('.report-detail')
+  await page.click('.report-scope button')
+  await page.locator('.report-sites>label input').uncheck()
+  const labels=page.locator('.report-sites>div label')
+  await labels.nth(-3).click()
+  await labels.nth(-2).click()
+  await page.click('.report-sites button.primary')
+  await page.waitForSelector('.report-detail tbody:nth-of-type(2)')
+  assert.equal(await page.locator('.report-detail tbody').count(),2)
+  assert.equal((await page.locator('.report-totals strong').nth(1).innerText()).replace(/\s/g,''),'2360,08₽')
+  const download=page.waitForEvent('download')
+  await page.click('.report-heading button')
+  assert.ok(fs.readFileSync(await (await download).path(),'utf8').includes('2360,08'))
+ }
+ await page.evaluate(()=>document.fonts.ready)
+ for(const width of [1440,1120,1024,900,820,768,600,390,320]){
+  await page.setViewportSize({width,height:1000})
+  const spill=await page.evaluate(()=>Array.from(document.querySelectorAll('body,.report-detail,.report-breakdown,.report-filters,.report-totals')).filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>[el.className,el.scrollWidth,el.clientWidth]))
+  if(fixture&&[1440,1120,900,390,320].includes(width))await page.screenshot({path:'/tmp/summary-'+width+'.png',animations:'disabled',fullPage:true})
+  assert.deepEqual(spill,[],'overflow at '+width+' '+JSON.stringify(spill))
+ }
+ if(fixture){
+  assert.ok(await page.locator('.report-detail td:first-child span').first().evaluate(el=>getComputedStyle(el,'::before').content==='none'))
+  await page.getByText('Суммарно',{exact:true}).click()
+  assert.equal(await page.locator('.report-detail tbody').count(),1)
+  await page.getByText('По АЗС',{exact:true}).click()
+  await page.locator('.report-subtotal button').first().click()
+  assert.equal(await page.locator('.report-detail tbody').first().locator('tr').count(),1)
+  await page.fill('input[name=from]','2026-12-20')
+  await page.waitForSelector('[role=alert]')
+  assert.equal(await page.locator('.report-detail').count(),0)
+  await page.fill('input[name=to]','2026-12-20')
+  await page.waitForSelector('.report-detail')
+  await page.fill('input[name=to]','2027-01-03')
+  await page.fill('input[name=from]','2027-01-03')
+  await page.waitForSelector('.report-empty')
+  await page.getByText('Этот месяц',{exact:true}).click()
+  await page.waitForSelector('.report-totals')
+ }
+ await page.setViewportSize({width:1366,height:840})
+ await page.click('nav button:has-text("Обзор")')
+ await page.click('nav button:has-text("Сводный отчет")')
+ await page.waitForSelector('.report-totals,.report-empty')
+ await page.click('[aria-label="Выйти"]')
+ await page.waitForSelector('input[name=user]')
+ assert.deepEqual(errors,[])
+ console.log('OK summary navigation, layouts, dates and station selector')
+}finally{await browser.close()}

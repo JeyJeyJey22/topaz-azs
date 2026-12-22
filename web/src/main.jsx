@@ -7,7 +7,8 @@ import {titleFuel,gradeColor} from './fuel-data.mjs'
 import Bills from './Bills'
 import {Staff,PasswordForm} from './Staff'
 import Audit from './Audit'
-import {UserCog,KeyRound,History} from 'lucide-react'
+import Summary from './Summary'
+import {UserCog,KeyRound,History,ChartNoAxesCombined} from 'lucide-react'
 import {RetailEditor,Scanner,RetailStatus} from './Retail'
 const fmt=(n,min=2)=>Number(n||0).toLocaleString('ru-RU',{minimumFractionDigits:min,maximumFractionDigits:min})
 const rub=n=>fmt(n/100)+' ₽',lit=n=>fmt(n/100)+' л',sum=(a,k)=>a.reduce((s,i)=>s+Number(i[k]||0),0)
@@ -33,7 +34,7 @@ async function api(url,body,file=false){
  if(data.csrf)csrf=data.csrf
  return data
 }
-const pages=[['overview','Обзор',LayoutDashboard],['shifts','Смены',CalendarDays],['fuel','Топливо',Fuel],['shop','Магазин',Store],['partners','Контрагенты',Users],['staff','Сотрудники',UserCog],['audit','Журнал действий',History],['settings','Настройки',Settings]]
+const pages=[['overview','Обзор',LayoutDashboard],['summary','Сводный отчет',ChartNoAxesCombined],['shifts','Смены',CalendarDays],['fuel','Топливо',Fuel],['shop','Магазин',Store],['partners','Контрагенты',Users],['staff','Сотрудники',UserCog],['audit','Журнал действий',History],['settings','Настройки',Settings]]
 const tones=['var(--solo-red)','var(--solo-orange)','var(--solo-gold)','var(--ink)','#a8a29e']
 const moneyKeys={101:3,103:1,104:2,105:0}
 const reason={summary:'В сводке нет ID контрагентов',agent_only:'Есть только привязка агента',missing_partner:'Не указан контрагент',partner_conflict:'Конфликт контрагентов',shift_not_final:'Смена не завершена',check_order:'Проверить заказ',check_debt_register:'Сверить регистр долгов',check_fuel_link:'Проверить движение топлива',mode_mismatch:'Способ оплаты изменился',matched:'Сверено'}
@@ -60,14 +61,17 @@ function Dialog({close,title,children,wide=false}){
  return <dialog className={wide?"staff-dialog":""} ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><div className="inside"><div className="panel-title"><h2>{title}</h2><button aria-label="Закрыть" onClick={close}><X/></button></div>{children}</div></dialog>
 }
 async function exportShift(s){
- const response=await fetch('/api/shifts/'+s.id+'/csv',{cache:'no-store',headers:{...stationHeaders,Accept:'text/csv'}})
+ try{await downloadCsv('/api/shifts/'+s.id+'/csv','Смена-'+s.number+'.csv')}
+ catch(e){alert(e.message)}
+}
+async function downloadCsv(url,filename){
+ const response=await fetch(url,{cache:'no-store',headers:{...stationHeaders,Accept:'text/csv'}})
  if(!response.ok||!response.headers.get('Content-Type')?.startsWith('text/csv')){
-   alert('Не удалось скачать смену. Проверьте права доступа и обновите страницу.')
-   return
+   throw Error('Не удалось скачать CSV. Проверьте права доступа и обновите страницу.')
  }
  const a=document.createElement('a')
  a.href=URL.createObjectURL(await response.blob())
- a.download='Смена-'+s.number+'.csv'
+ a.download=filename
  a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
@@ -328,7 +332,7 @@ function App(){
  return ()=>{clearInterval(interval);window.removeEventListener('hashchange',change)}},[!!db])
  const can=right=>!!db?.me?.rights.includes(right)
  const owner=!!db?.me?.owner
- const allowed={overview:can('reports.view'),shifts:can('reports.view'),fuel:can('fuel.view'),shop:can('shop.view'),partners:can('partners.view'),staff:owner,audit:can('audit.view'),settings:owner||can('topaz.manage')}
+ const allowed={overview:can('reports.view'),summary:can('reports.view'),shifts:can('reports.view'),fuel:can('fuel.view'),shop:can('shop.view'),partners:can('partners.view'),staff:owner,audit:can('audit.view'),settings:owner||can('topaz.manage')}
  const visible=pages.filter(([p])=>allowed[p]===true)
  const page=allowed[requested]===true?requested:visible[0]?.[0]||'none'
  const s=db?.shifts.find(x=>x.id===id)||db?.shifts[0]
@@ -349,16 +353,16 @@ function App(){
  const title=page==='none'?'Доступ ограничен':page==='overview'?'Обзор смены':pages.find(i=>i[0]===page)?.[1]||'Обзор'
  return <div className="shell">
  <header><button className="burger" aria-label="Меню" onClick={()=>toggle(true)}><Menu/></button><Brand/><button className="station" disabled={!owner&&db.sites.length===1} onClick={()=>open({type:'choose-site'})}><Fuel/><span>{db.site.name}</span>{(owner||db.sites.length>1)&&<ChevronDown/>}</button>
- <div className="status">{['staff','audit','settings','partners','none'].includes(page)?null:page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
+ <div className="status">{['staff','audit','summary','settings','partners','none'].includes(page)?null:page==='shop'&&db.catalog?<><Radio/>Каталог · {time(db.catalog.received)}</>:s?.revision?<><Radio/>Снимок {date(s.received)} · {time(s.received)}</>:<><FileText/>Данные из файла</>}</div><button className="refresh" aria-label="Обновить" title="Обновить" onClick={()=>reload(true)}><RotateCw className={loading?'spin':''}/></button></header>
  {menu&&<button aria-label="Закрыть меню" className="shade" onClick={()=>toggle(false)}/>}
  <aside className={menu?'visible':''}><Brand/><div className="navlabel">Управление</div><nav>{visible.map(([p,n,Icon])=><button key={p} onClick={()=>go(p)} className={p===page?'active':''}><Icon/>{n}</button>)}</nav>
  <div className="bottom">{owner&&<button className="connection" onClick={()=>go('settings')}><Radio/><span>Воркер ТОПАЗа<small><i className={db.site.seen?'green':''}/>{db.site.seen?'Пакет '+date(db.site.seen):db.site.worker?'Ожидание данных':'Не подключён'}</small></span><ChevronRight/></button>}
  {!owner&&<button className="link own-password" onClick={()=>open({type:'password'})}><KeyRound/>Сменить пароль</button>}
  <div className="account"><div className="avatar">{db.me.name[0].toUpperCase()}</div><span>{db.me.name}<small>{db.me.role}</small></span><button aria-label="Выйти" title="Выйти" onClick={async()=>{await api('/logout',{});location.reload()}}><LogOut/></button></div></div></aside>
  <div className="body">
- <main><div className="heading"><h1>{title}</h1>{['overview','fuel'].includes(page)&&<ShiftNav c={c}/>}</div>
+ <main>{page!=='summary'&&<div className="heading"><h1>{title}</h1>{['overview','fuel'].includes(page)&&<ShiftNav c={c}/>}</div>}
  {error&&<p role="alert">{error}</p>}
- {detail?.key===detailKey&&detail.error?<p role="alert">{detail.error} <button className="link" onClick={()=>reload(true)}>Повторить загрузку</button></p>:page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='audit'?<Audit {...{db,api,Panel}}/>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>
+ {detail?.key===detailKey&&detail.error?<p role="alert">{detail.error} <button className="link" onClick={()=>reload(true)}>Повторить загрузку</button></p>:page==='none'?<p>Попросите владельца назначить права доступа.</p>:page==='summary'?<Summary {...{db,can,api,downloadCsv,Dialog,Panel,fmt}}/>:page==='audit'?<Audit {...{db,api,Panel}}/>:page==='staff'?<Staff {...{api,Panel,Dialog,Tabs,Badge,SearchBox}}/>:!s&&['overview','fuel'].includes(page)?<Panel title="Нет смен">{owner&&<button className="link" onClick={()=>go('settings')}>Подключить воркер</button>}</Panel>:<Page c={c}/>}</main></div>
  {modal?.type==='choose-site'?<Dialog title="Выберите АЗС" close={()=>open(null)}><SiteList c={c}/></Dialog>:modal?.type==='password'?<PasswordForm api={api} Dialog={Dialog} close={()=>open(null)}/>:modal?.type==='item'?<RetailEditor c={c} Dialog={Dialog} api={api}/>:modal&&<Editor c={c}/>}</div>
 }
 createRoot(document.getElementById('root')).render(<App/>)

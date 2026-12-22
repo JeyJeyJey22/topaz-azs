@@ -1,0 +1,90 @@
+.report-filters{display:grid;grid-template-columns:minmax(210px,1fr) repeat(2,160px) auto;align-items:end;gap:14px}
+.report-filters label,.report-scope{display:grid;min-width:0;gap:6px;color:var(--muted);font-size:12px;font-weight:510}
+.report-filters input,.report-scope button{min-width:0;width:100%;height:44px;background:white;font-size:14px;color:var(--ink);border:1px solid #d8d5d1;padding-inline:12px}
+.report-scope button{justify-content:space-between;font-weight:480}
+.report-scope button span{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.report-scope button svg:first-child{color:var(--accent)}
+.report-presets{display:flex;padding:3px;background:#eeecea;border-radius:11px;gap:2px;flex-wrap:wrap}
+.report-presets button{min-height:38px;font-size:13px;font-weight:510;color:#575450;flex:1 0 auto}
+.report-presets button[aria-pressed=true]{color:var(--accent);background:white;box-shadow:0 1px 3px #3126171a}
+.report-sites label{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}
+.report-sites>label{border-bottom:1px solid var(--line);font-weight:620}
+.report-sites>div{max-height:47vh;overflow:auto}
+.report-sites input{width:18px;height:18px;flex:none;accent-color:var(--accent)}
+.report-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.report-totals strong{font-size:clamp(20px,1.8vw,30px);overflow-wrap:anywhere}
+.report-breakdown,.report-detail{overflow-x:auto}
+.report-breakdown :is(th,td),.report-detail :is(th,td){padding-inline:10px}
+.report-breakdown :is(th,td):first-child,.report-detail :is(th,td):first-child{padding-left:22px}
+.report-breakdown :is(th,td):last-child,.report-detail :is(th,td):last-child{padding-right:22px;font-weight:580}
+.report-breakdown td:first-child{width:32%;min-width:110px;white-space:normal;overflow-wrap:anywhere}
+.report-track,.report-track span{display:block;height:5px;border-radius:6px}
+.report-track{margin-top:7px;background:#f3f1ef;max-width:180px}
+.report-totals .metric,.report-totals .metric>div{min-width:0}
+.report-detail tr:not(.report-subtotal) td:nth-child(2):not(:nth-last-child(3)){text-align:left;white-space:normal;overflow-wrap:anywhere}
+.report-detail .panel-title{flex-wrap:wrap}
+.report-detail td:first-child{white-space:normal;overflow-wrap:anywhere}
+.report-subtotal :is(td,th),.report-detail tfoot :is(th,td){background:#faf9f7;font-weight:620}
+.report-subtotal th{text-align:left;white-space:normal;font-size:14px;padding-block:0;color:var(--ink)}
+.report-subtotal th button{text-align:left;font-size:14px;padding:0 6px 0 0;min-height:45px;justify-content:flex-start;overflow-wrap:anywhere}
+.report-subtotal th svg{color:var(--accent);width:16px}
+.report-subtotal th [aria-expanded=false] svg{transform:rotate(-90deg)}
+.report-detail tfoot :is(th,td){background:var(--accent-soft);font-size:14px;color:var(--ink)}
+.report-warnings{display:grid;gap:8px;color:#764609;background:#fff4db;padding:13px 18px;font-size:13px;border-radius:12px}
+.report-warnings>div{display:flex;gap:10px;overflow-wrap:anywhere}
+.report-empty{text-align:center;padding:56px 18px;color:var(--muted)}
+.report-empty svg{width:34px;height:34px;color:var(--accent)}
+.report-empty h2{color:var(--ink);margin:10px 0 6px}
+@media(min-width:1081px) and (max-width:1260px),(max-width:1020px){
+ .report-filters{grid-template-columns:minmax(190px,1fr) repeat(2,minmax(145px,1fr))}
+ .report-presets{grid-column:1/-1;justify-self:start}
+ .report-breakdown :is(th,td){padding-inline:6px;font-size:12px}
+ .report-breakdown :is(th,td):first-child{padding-left:13px}
+ .report-breakdown :is(th,td):last-child{padding-right:13px}
+}
+@media(max-width:870px){
+ .report-pair{grid-template-columns:minmax(0,1fr);gap:14px}
+ .report-totals{grid-template-columns:repeat(2,minmax(0,1fr));padding-block:0}
+ .report-totals .metric{padding:14px}
+ .report-totals .metric:nth-child(odd){border:0}
+ .report-totals .metric:nth-child(n+3){border-top:1px solid var(--line)}
+}
+@media(max-width:640px){
+ .report-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .report-scope{grid-column:1/-1}
+ .report-presets{justify-self:stretch}
+ .report-presets button{font-size:12px;padding:0 5px}
+ .report-heading .outlined{font-size:12px;padding-inline:9px;min-height:44px}
+ .report-filters input{padding:0 6px;font-size:13px}
+ .report-totals strong{font-size:clamp(16px,4vw,20px)}
+ .report-totals .metric{padding-inline:10px}
+ .report-totals .metric>div{font-size:12px}
+ .report-totals .metric>div svg{display:none}
+ .report-detail table,.report-detail tbody,.report-detail tfoot{display:block}
+ .report-detail thead{position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px}
+ .report-detail tr{display:grid;grid-template-columns:.75fr 1fr 1.35fr;padding:12px 14px;gap:6px;border-top:1px solid var(--line)}
+ .report-detail tr :is(td,th):nth-child(n){border:0;padding:0;font-size:13px;white-space:normal;overflow-wrap:anywhere;text-align:right}
+ .report-detail tr :is(td,th):first-child{text-align:left;grid-column:1/3;grid-row:1}
+ .report-detail tbody tr:not(.report-subtotal) td:nth-child(2){grid-column:3;grid-row:1}
+ .report-detail tr.report-subtotal th:first-child,.report-detail tfoot tr th:first-child{grid-column:1/-1}
+ .report-detail tr.report-subtotal{background:#faf9f7;padding-top:3px}
+ .report-detail tfoot tr{background:var(--accent-soft)}
+ .report-detail tr > td:nth-last-child(3):nth-child(n){text-align:left}
+ .report-detail tr > td:nth-last-child(-n+3):before{display:block;color:var(--muted);font-size:11px;font-weight:460}
+ .report-detail tr > td:nth-last-child(3):before{content:'Заправок'}
+ .report-detail tr > td:nth-last-child(2):before{content:'Литры'}
+ .report-detail tr > td:last-child:before{content:'Сумма, ₽'}
+}
+@media(max-width:470px){
+ .report-breakdown table,.report-breakdown tbody{display:block}
+ .report-breakdown thead{position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px}
+ .report-breakdown tr{display:grid;grid-template-columns:.8fr 1fr 1.4fr;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+ .report-breakdown tr td:nth-child(n){border:0;padding:0;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+ .report-breakdown tr td:first-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+ .report-track{width:44%;margin:0}
+ .report-breakdown tr td:nth-child(2){text-align:left}
+ .report-breakdown tr td:before{display:block;color:var(--muted);font-size:11px;font-weight:460}
+ .report-breakdown tr td:nth-child(2):before{content:'Заправок'}
+ .report-breakdown tr td:nth-child(3):before{content:'Литры'}
+ .report-breakdown tr td:last-child:before{content:'Сумма, ₽'}
+}
