@@ -10,7 +10,8 @@ namespace Station;
 
 record Writer(string StationId,string Database,string Login,string Password,string Url)
 {
-    internal static string PathName=>Path.Combine(Settings.Home,"solo-writer-05.dpapi");
+    internal static string LegacyPath=>Path.Combine(Settings.Home,"solo-writer-05.dpapi");
+    internal static string PathName=>Path.Combine(Settings.Home,"receiving.dpapi");
     [SupportedOSPlatform("windows")]
     internal void Save()
     {
@@ -23,10 +24,11 @@ record Writer(string StationId,string Database,string Login,string Password,stri
     }
 
     [SupportedOSPlatform("windows")]
-    internal static Writer? Load(Settings s)
+    internal static Writer? Load(Settings s,bool legacy=false)
     {
-        if(!File.Exists(PathName))return null;
-        var bytes=ProtectedData.Unprotect(File.ReadAllBytes(PathName),null,DataProtectionScope.LocalMachine);
+        var path=legacy?LegacyPath:PathName;
+        if(!File.Exists(path))return null;
+        var bytes=ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.LocalMachine);
         try{
             var w=JsonSerializer.Deserialize<Writer>(bytes);
             return w!=null && s.StationId==w.StationId && s.Database==w.Database && s.Url==w.Url &&

@@ -11,11 +11,11 @@ try{
  const p=await browser.newPage({viewport:{width:1366,height:900}})
  p.setDefaultTimeout(7500)
  p.on('pageerror',e=>errors.push(e.message))
- await p.goto(url+'/#shop')
+ await p.goto(url+'/?receive=1#shop')
  await p.fill('input[name=user]',login)
  await p.fill('input[name=password]',password)
  await p.click('form button')
- await p.getByText('Приходы',{exact:true}).click()
+ await p.waitForSelector('.bills')
  await p.getByRole('button',{name:'Накладная',exact:true}).click()
  const scan=async value=>{
    await p.fill('.receipt-scan input',value)

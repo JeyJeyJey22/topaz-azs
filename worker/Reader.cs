@@ -3,37 +3,8 @@ using System.Data.Common;
 
 namespace Station;
 
-static class TopazDb
+static partial class TopazDb
 {
-    internal static FbConnection Connect(Settings settings)
-    {
-        if (string.IsNullOrWhiteSpace(settings.Login) || string.IsNullOrEmpty(settings.Password))
-            throw new InvalidDataException("Пустые учётные данные.");
-        var cs = new FbConnectionStringBuilder
-        {
-            DataSource = "127.0.0.1",
-            Port = 3050,
-            Database = settings.Database,
-            UserID = settings.Login,
-            Password = settings.Password,
-            Pooling = false,
-            Charset = "UTF8",
-            Dialect = 3,
-            ConnectionTimeout = 8,
-            CommandTimeout = 20
-        };
-        var connection = new FbConnection(cs.ConnectionString);
-        try { connection.Open(); return connection; }
-        catch { connection.Dispose(); throw; }
-    }
-
-    internal static FbTransaction ReadOnly(FbConnection db) =>
-        db.BeginTransaction(new FbTransactionOptions
-        {
-            TransactionBehavior =
-             FbTransactionBehavior.Read | FbTransactionBehavior.Concurrency | FbTransactionBehavior.NoWait
-        });
-
     internal static int[] Recent(FbConnection db, int? cursor)
     {
         using var tx = ReadOnly(db);

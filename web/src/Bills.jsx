@@ -101,12 +101,12 @@ export default function Bills({c,api,catalog,today,Panel,DataTable}){
     <p className="shop-info">ТОПАЗ № {r.topaz} · Поставщик {r.partner} · Склад {r.storage} · Вид цены {r.priceType} · {r.within?'Цена с НДС':'Цена без НДС'}</p>
     <DataTable heads={['Товар','Код','Ед.','Коэф.','Код НДС','Кол-во','Цена','Итого']} rows={r.lines.map(l=>[l.name,l.item,l.unit==='@base'?'Из карточки':l.unit,l.factor,l.nds==='@base'?'Из карточки':l.nds,l.qty,money(l.price),money(l.total)])}/>
     <div className="bill-actions">{auto&&c.createBills&&!r.delivery&&!r.exported&&<button className="primary" disabled={busy} onClick={()=>deliver(r.id)}>Отправить в ТОПАЗ</button>}
-    {native(r)&&!r.delivery&&<span>Ожидает отправки через воркер 0.5</span>}
+    {native(r)&&!r.delivery&&<span>Ожидает отправки через службу приёмки</span>}
     {c.can('bills.xml')&&!r.delivery&&!native(r)&&<button className="primary" disabled={busy} onClick={()=>download(r)}><Download/>Скачать XML</button>}
     {r.exported&&<span>Последняя выдача {new Date(r.exported).toLocaleString('ru-RU')}</span>}</div></details>)}
  </Panel>:<Panel title="Новая приходная накладная">
  <form onSubmit={save}>
- <p>Укажите внешние коды (ExtCode) из справочников ТОПАЗа. Для воркера 0.5 можно указать внутренний ID в формате @id:35. Для XML нужны внешние коды.</p>
+ <p>Укажите внешние коды (ExtCode) из справочников ТОПАЗа. Для службы приёмки можно указать внутренний ID в формате @id:35. Для XML нужны внешние коды.</p>
  <div className="bill-grid">
  {header('number','Номер накладной')}{header('date','Дата',{type:'date'})}{header('supplier','Поставщик')}
  {header('partner','Код поставщика')}{header('storage','Код склада')}{header('priceType','Код вида цены')}

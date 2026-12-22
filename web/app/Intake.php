@@ -54,7 +54,7 @@ final class Intake
 
     private static function permit($site,Request $r):void {
         abort_unless(Access::can($r,'topaz.send'),403,'Требуется право отправки в ТОПАЗ.');
-        abort_unless($site->outbound&&$site->writer_version==='5',409,'Для новых товаров требуется подключить воркер 0.5 и включить запись.');
+        abort_unless($site->outbound&&$site->writer_version==='5',409,'Для новых товаров требуется настроить службу «Соло · Приёмка» и включить запись.');
     }
 
     public function send(Request $r,int $id){

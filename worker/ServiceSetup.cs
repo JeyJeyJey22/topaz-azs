@@ -45,7 +45,7 @@ static class ServiceSetup
         var source = Environment.ProcessPath!;
         var target = Path.Combine(dest,"StationWorker.exe");
         var image = Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\TopazStationWorker","ImagePath",null)?.ToString();
-        Trade.Require(string.Equals(image?.Replace("\"","").Trim(),target+" service",StringComparison.OrdinalIgnoreCase)
+        Program.Require(string.Equals(image?.Replace("\"","").Trim(),target+" service",StringComparison.OrdinalIgnoreCase)
             &&File.Exists(target)&&!source.StartsWith(dest,StringComparison.OrdinalIgnoreCase)
             &&!File.GetAttributes(dest).HasFlag(FileAttributes.ReparsePoint),
             "Нестандартный путь службы. Установка остановлена до замены файлов.");
@@ -58,21 +58,21 @@ static class ServiceSetup
         var suffix = Guid.NewGuid().ToString("N");
         string staged = dest + ".new-" + suffix, old = dest + ".old-" + suffix;
         Directory.CreateDirectory(staged);
-        File.Copy(source,Path.Combine(staged,"StationWorker.exe"));
+        Installer.Stage(staged);
         ReaderSetup.Verify(settings);
         Stop(service);
         try
         {
             var backup=Path.Combine(Settings.Home,"backup-"+suffix);
             Directory.CreateDirectory(backup);
-            foreach(var path in new[]{Settings.ConfigPath,Settings.QueuePath,Settings.QueuePath+"-wal",Settings.QueuePath+"-shm",Writer.PathName})
+            foreach(var path in new[]{Settings.ConfigPath,Settings.QueuePath,Settings.QueuePath+"-wal",Settings.QueuePath+"-shm"})
                 if(File.Exists(path))File.Copy(path,Path.Combine(backup,Path.GetFileName(path)));
             Directory.Move(dest,old);
             Directory.Move(staged,dest);
             Start(service);
             Thread.Sleep(2500);
             service.Refresh();
-            Trade.Require(service.Status==ServiceControllerStatus.Running,"Служба не запустилась.");
+            Program.Require(service.Status==ServiceControllerStatus.Running,"Служба не запустилась.");
         }
         catch
         {

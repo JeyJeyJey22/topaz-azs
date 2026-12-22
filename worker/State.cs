@@ -135,10 +135,8 @@ sealed class State : IDisposable
     public void Dispose() => db.Dispose();
 }
 
-static class DeliveryApi
+static partial class DeliveryApi
 {
-    internal static bool ValidUrl(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
-        uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo == "" && uri.Query == "" && uri.Fragment == "";
     internal static async Task Push(HttpClient client, State queue, Settings settings, CancellationToken cancel, bool catalog = false)
     {
         if (string.IsNullOrEmpty(settings.Url)) return;

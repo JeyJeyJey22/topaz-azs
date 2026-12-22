@@ -9,21 +9,8 @@ using FirebirdSql.Data.FirebirdClient;
 
 namespace Station;
 
-record Settings(string StationId, string Database, string Login, string Password, string Url = "", string Token = "")
+partial record Settings
 {
-    public const string DefaultDatabase = @"C:\Program Files (x86)\TopazAZS-3.15.19.11369\TopazAZS.fdb";
-    public static string Home => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "TopazStationWorker");
-    public static string ConfigPath => Path.Combine(Home, "settings.dpapi");
-    public static string PendingPath => Path.Combine(Home, "reader-pending.dpapi");
-    public static string QueuePath => Path.Combine(Home, "station.db");
-
-    [SupportedOSPlatform("windows")]
-    public static Settings Load(bool staged = false)
-    {
-        var bytes = ProtectedData.Unprotect(File.ReadAllBytes(staged ? PendingPath : ConfigPath), null, DataProtectionScope.LocalMachine);
-        try { return JsonSerializer.Deserialize<Settings>(bytes) ?? throw new InvalidDataException("Проверьте конфигурацию."); }
-        finally { CryptographicOperations.ZeroMemory(bytes); }
-    }
     [SupportedOSPlatform("windows")]
     public void Save(bool staged = false)
     {
@@ -53,27 +40,8 @@ record Settings(string StationId, string Database, string Login, string Password
     }
 }
 
-static class Program
+static partial class Program
 {
-    internal static string Prompt(string label, string fallback = "")
-    {
-        Console.Write(label + (fallback.Length > 0 ? $" [{fallback}]" : "") + ": ");
-        var v = Console.ReadLine()?.Trim() ?? throw new OperationCanceledException();
-        return v.Length > 0 ? v : fallback;
-    }
-    internal static string Secret(string label)
-    {
-        Console.Write(label + " (ввод скрыт): ");
-        var v = new StringBuilder();
-        while (true)
-        {
-            var k = Console.ReadKey(true);
-            if (k.Key == ConsoleKey.Enter) { Console.WriteLine(); return v.ToString(); }
-            if (k.Key == ConsoleKey.Escape) throw new OperationCanceledException();
-            if (k.Key == ConsoleKey.Backspace) { if (v.Length > 0) v.Length--; continue; }
-            if (!char.IsControl(k.KeyChar)) v.Append(k.KeyChar);
-        }
-    }
     static Settings Ask(string station, string path)
     {
         var db = Prompt("Путь к базе на этом компьютере", path).Trim('"');
@@ -149,17 +117,6 @@ static class Program
         if (Prompt($"Для отправки смен и каталога на {url} введите YES") != "YES") throw new OperationCanceledException();
         (s with { Url = url, Token = token }).Save();
     }
-    internal static string Describe(Exception e) => e switch
-    {
-        FbException f => $"Firebird, код {f.ErrorCode}. Проверьте вход, доступ SELECT и версию схемы.",
-        InvalidDataException => e.Message,
-        TaskCanceledException => "Время ожидания истекло. Проверьте результат в кабинете.",
-        HttpRequestException h => $"API недоступен или вернул ошибку {h.StatusCode}.",
-        UnauthorizedAccessException => "Нет доступа к локальному каталогу.",
-        Microsoft.Data.Sqlite.SqliteException sq => $"SQLite, код {sq.SqliteErrorCode}. Проверьте доступ и место на диске.",
-        _ => e.GetType().Name
-    };
-
     static void Log(string text)
     {
         Console.WriteLine(text);
@@ -180,13 +137,11 @@ static class Program
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
             Timeout = TimeSpan.FromSeconds(15),
-            MaxResponseContentBufferSize = 512*1024
+            MaxResponseContentBufferSize = 65536
         };
         Log($"Старт. Станция {s.StationId}. API {(s.Url.Length > 0 ? "включён" : "выключен")}.");
-        Writer? writer=null;
-        try { writer=Writer.Load(s); }
-        catch(Exception e){ Log("Запись отключена. "+Describe(e)); }
-        Log(writer==null?"Режим чтения.":"Модуль записи 0.5 настроен.");
+        Log("Выгрузка смен и каталога · только чтение ТОПАЗа.");
+        var refresh=DateTime.MinValue;
         int readErrors = 0, pushErrors = 0;
         var pushAt = DateTimeOffset.MinValue;
         var heartbeat = DateTimeOffset.MinValue;
@@ -213,17 +168,11 @@ static class Program
                 }
             }
             catch (Exception e) when (!cancel.IsCancellationRequested) { readErrors++; Log(Describe(e)); }
-            if(writer!=null && readErrors==0 && s.Url.Length>0){
-                try{
-                    for(int i=0;i<5;i++){
-                        if(!await Writer.Poll(client,s,cancel,writer.Apply))break;
-                        catalogAt=DateTimeOffset.MinValue;
-                        Log("Запись подтверждена. Обновляю каталог.");
-                    }
-                }catch(Exception e) when(!cancel.IsCancellationRequested){ Log("Получение задания. "+Describe(e)); }
-            }
-            if (DateTimeOffset.UtcNow >= catalogAt)
+            // A local refresh request only advances the normal catalog timer.
+            var requested=File.GetLastWriteTimeUtc(Settings.RefreshPath);
+            if (DateTimeOffset.UtcNow >= catalogAt || requested>refresh)
             {
+                refresh=requested;
                 try
                 {
                     using var shop = TopazDb.Connect(s);
@@ -270,7 +219,7 @@ static class Program
         {
             if(args.Length==0 && OperatingSystem.IsWindows())return Installer.Menu(Init,Endpoint);
             var cmd = args.FirstOrDefault() ?? "check";
-            if (cmd == "self-test") { await Checks.Run(); await TradeChecks.Run(); return 0; }
+            if (cmd == "self-test") { await Checks.Run(); return 0; }
             if (cmd == "fixture" && args.Length == 3) { Checks.Fixture(args[1], int.Parse(args[2])); return 0; }
             if (cmd == "test-demo")
             {

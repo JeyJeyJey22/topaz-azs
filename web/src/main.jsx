@@ -17,10 +17,11 @@ const date=v=>v?new Date(v).toLocaleDateString('ru-RU',{day:'numeric',month:'sho
 const time=v=>v?new Date(v).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'—'
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 let csrf=document.querySelector('meta[name=csrf-token]').content
+const receivingDesk=new URLSearchParams(location.search).get('receive')==='1'
 const selectedSite=new URLSearchParams(location.search).get('station')
 const stationHeaders=selectedSite?{'X-Station-Id':selectedSite}:{}
 function switchSite(id,page=location.hash){
- location.assign('?station='+id+page)
+ location.assign('?station='+id+(receivingDesk?'&receive=1':'')+page)
 }
 async function api(url,body,file=false){
  const res=await fetch(url,{method:body?'POST':'GET',headers:{...stationHeaders,'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':csrf},body:body?JSON.stringify(body):undefined,cache:'no-store'})
@@ -148,7 +149,7 @@ function ShopDocs({c}){
 }
 function Shop({c}){
  const {db,s}=c,cat=db.catalog
- const [tab,set]=useState('Каталог'),[q,search]=useState(''),[price,choosePrice]=useState(''),[warehouse,chooseWarehouse]=useState('')
+ const [tab,set]=useState(receivingDesk&&c.can('bills.view')?'Приходы':'Каталог'),[q,search]=useState(''),[price,choosePrice]=useState(''),[warehouse,chooseWarehouse]=useState('')
  const match=x=>[x.name,x.item,x.fullName,x.ext,x.group,x.barcode,...(x.codes||[])].join(' ').toLowerCase().includes(q.trim().toLowerCase())
  const goods=db.items.filter(match)
  const index=new Map((cat?.items||[]).map(x=>[x.item,x]))
@@ -244,7 +245,7 @@ function WritePanel({c}){
  }
  return <Panel title="Запись в ТОПАЗ" action={<Badge type={outbound?'ok':'warn'}>{outbound?'Включена':'Выключена'}</Badge>}>
   <div className="settings"><p>Последний опрос <b>{writer_seen?new Date(writer_seen).toLocaleString('ru-RU'):'нет связи с модулем записи'}</b></p>
-   <p>Модуль {c.db.site.writer_version==='5'?'0.5 · товары, приходы, цены и штрихкоды':'без подтверждения версии 0.5'}. Удаление кодов в кабинете не удаляет их на кассе.</p>
+   <p>Служба «Соло · Приёмка» на ПК с ТОПАЗом передаёт товары, приходы, цены и штрихкоды. На втором компьютере достаточно браузера. Удаление кодов в кабинете не удаляет их на кассе.</p>
    <button className="primary" disabled={busy||(!outbound&&!writer_seen)} onClick={()=>action('/api/outbound',{enabled:!outbound},outbound?
     'Остановить выдачу заданий? Начатая операция может завершиться.':'После проверки на копии включить запись в ТОПАЗ? Будут отправлены оставшиеся задания и новые изменения.')}>{outbound?'Приостановить запись':'Включить запись'}</button>
    {error&&<p role="alert">{error}</p>}

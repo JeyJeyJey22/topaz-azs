@@ -76,7 +76,7 @@ final class SupplierBill
     }
 
     private static function enqueue($site,int $id,array $bill):void {
-        abort_if(self::native($bill)&&$site->writer_version!=='5',409,'Для подстановки реквизитов из ТОПАЗа нужен воркер 0.5.');
+        abort_if(self::native($bill)&&$site->writer_version!=='5',409,'Для подстановки реквизитов из ТОПАЗа нужна служба «Соло · Приёмка».');
         foreach($bill['lines'] as $line){
             $product=Sites::table('intake_products')->where('ext',$line['item'])->first();
             if($product){
