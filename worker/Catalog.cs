@@ -41,6 +41,7 @@ sealed record Catalog(DateTimeOffset StartedAt, Dictionary<string,List<Dictionar
         ["dcItemCodes"] = "ItemCodeID ItemID ItemCode",
         ["dcPrices"] = "PriceID Name",
         ["dcItemPrices"] = "ItemPriceID ItemID PriceID Value",
+        ["dcPaymentModes"] = "PaymentModeID Name",
         ["dcStorages"] = "StorageID Name"
     };
 

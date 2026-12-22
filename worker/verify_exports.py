@@ -98,10 +98,19 @@ with tempfile.TemporaryDirectory() as temp:
     def read(num):
         return json.loads(subprocess.check_output(['dotnet',str(base/'bin/Release/net10.0/StationWorker.dll'),'fixture',str(f),str(num)]),parse_float=D)
     web=read(-1)
-    assert 'dcPartners' not in web['tables'] and len(web['tables'])==9
+    assert 'dcPartners' not in web['tables'] and len(web['tables'])==10
     assert web['tables']['dcItems'][0]['ItemCode']=='00012'
     if '--shop-json' in sys.argv:
         Path(sys.argv[sys.argv.index('--shop-json')+1]).write_bytes(subprocess.check_output(['dotnet',str(base/'bin/Release/net10.0/StationWorker.dll'),'fixture',str(f),'-1']))
+    modes=web['tables']['dcPaymentModes']
+    assert modes and all(set(m)=={'PaymentModeID','Name'} for m in modes)
+    conn=sqlite3.connect(f)
+    insert('dcPaymentModes',PaymentModeID=106,Name='Возврат наличными')
+    insert('dcPaymentModes',PaymentModeID=107,Name='Возврат Картой')
+    conn.commit();conn.close()
+    latest={row['PaymentModeID']:row['Name'] for row in read(-1)['tables']['dcPaymentModes']}
+    assert latest[106]=='Возврат наличными' and latest[107]=='Возврат Картой'
+    print('OK reread payment directory including new modes before any sale')
     s=read(289)
     g=s['fuelGroups']
     assert sum(x['count'] for x in g)==26 and sum(x['amount'] for x in g)==D('61695.37')
