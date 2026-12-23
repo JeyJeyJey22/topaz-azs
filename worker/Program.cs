@@ -11,13 +11,21 @@ namespace Station;
 
 partial record Settings
 {
+    internal static void ValidateDirectory(DirectoryInfo dir)
+    {
+        // Exists may have cached a missing path before Create(acl).
+        dir.Refresh();
+        if (!dir.Exists)
+            throw new InvalidDataException($"Папка данных недоступна — {dir.FullName}.");
+        if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new InvalidDataException($"Папка данных перенаправлена — {dir.FullName}. Установка остановлена.");
+    }
+
     [SupportedOSPlatform("windows")]
-    public void Save(bool staged = false)
+    internal static void PrepareDirectory()
     {
         if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
             throw new InvalidDataException("Для настройки службы требуются права администратора Windows.");
-        if (Login.Trim().Equals("SYSDBA", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Сохранение SYSDBA запрещено.");
         var acl = new DirectorySecurity();
         acl.SetAccessRuleProtection(true, false);
         foreach (var id in new[] { WellKnownSidType.BuiltinAdministratorsSid, WellKnownSidType.LocalSystemSid, WellKnownSidType.LocalServiceSid })
@@ -26,8 +34,16 @@ partial record Settings
                 InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         var dir = new DirectoryInfo(Home);
         if (!dir.Exists) dir.Create(acl);
-        if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("Недопустимый каталог данных.");
+        ValidateDirectory(dir);
         dir.SetAccessControl(acl);
+    }
+
+    [SupportedOSPlatform("windows")]
+    public void Save(bool staged = false)
+    {
+        if (Login.Trim().Equals("SYSDBA", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Сохранение SYSDBA запрещено.");
+        PrepareDirectory();
         var bytes = JsonSerializer.SerializeToUtf8Bytes(this);
         try
         {
@@ -52,8 +68,7 @@ static partial class Program
     [SupportedOSPlatform("windows")]
     static void Init()
     {
-        if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
-            throw new InvalidDataException("Запустите Install-service.cmd от имени администратора Windows.");
+        Settings.PrepareDirectory();
         var existing = File.Exists(Settings.ConfigPath) ? Settings.Load() : null;
         var pending = File.Exists(Settings.PendingPath) ? Settings.Load(staged: true) : null;
         var station = existing?.StationId ?? pending?.StationId ?? Guid.NewGuid().ToString("N");

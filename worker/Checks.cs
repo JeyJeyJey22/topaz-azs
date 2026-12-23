@@ -73,6 +73,24 @@ static class Checks
     }
     public static async Task Run()
     {
+        var root = Directory.CreateTempSubdirectory("station-setup-");
+        try
+        {
+            var dir = new DirectoryInfo(Path.Combine(root.FullName, "data"));
+            Check(!dir.Exists, "первичная установка без папки данных");
+            Directory.CreateDirectory(dir.FullName);
+            Settings.ValidateDirectory(dir);
+            Check(dir.Exists, "проверка новой папки после создания");
+            if (!OperatingSystem.IsWindows())
+            {
+                var link = Directory.CreateSymbolicLink(Path.Combine(root.FullName, "link"), dir.FullName);
+                bool refused = false;
+                try { Settings.ValidateDirectory(new DirectoryInfo(link.FullName)); }
+                catch (InvalidDataException) { refused = true; }
+                Check(refused, "отказ от перенаправленной папки данных");
+            }
+        }
+        finally { root.Delete(true); }
         var reader = ReaderSetup.NewAccount("s", "test.fdb");
         var statements = ReaderSetup.Commands(reader).ToArray();
         Check(statements.Length == 21 && statements[0] == $"CREATE USER {reader.Login} PASSWORD '{reader.Password}'"
